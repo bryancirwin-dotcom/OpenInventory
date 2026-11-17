@@ -1,9 +1,10 @@
 """Seed the database with demo data. Safe to run repeatedly (no-op if items exist)."""
-from .database import SessionLocal, engine, Base
+from .database import SessionLocal, engine, Base, migrate
 from . import models
 from .services import apply_stock
 
 Base.metadata.create_all(bind=engine)
+migrate()
 
 
 def seed():
