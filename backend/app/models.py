@@ -1,0 +1,160 @@
+from datetime import datetime
+from sqlalchemy import (
+    Column, Integer, String, Float, Boolean, DateTime, ForeignKey, UniqueConstraint, Text,
+)
+from sqlalchemy.orm import relationship
+from .database import Base
+
+
+class Item(Base):
+    __tablename__ = "items"
+    id = Column(Integer, primary_key=True, index=True)
+    sku = Column(String, unique=True, nullable=False, index=True)
+    name = Column(String, nullable=False)
+    description = Column(Text, default="")
+    item_type = Column(String, default="stock")  # stock | assembly | service
+    category = Column(String, default="")
+    unit = Column(String, default="ea")
+    barcode = Column(String, default="", index=True)
+    unit_cost = Column(Float, default=0.0)
+    unit_price = Column(Float, default=0.0)
+    reorder_level = Column(Float, default=0.0)
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    stock = relationship("StockBalance", back_populates="item", cascade="all, delete-orphan")
+    transactions = relationship("StockTransaction", back_populates="item")
+
+
+class Warehouse(Base):
+    __tablename__ = "warehouses"
+    id = Column(Integer, primary_key=True, index=True)
+    code = Column(String, unique=True, nullable=False)
+    name = Column(String, nullable=False)
+
+    stock = relationship("StockBalance", back_populates="warehouse")
+
+
+class StockBalance(Base):
+    __tablename__ = "stock_balances"
+    id = Column(Integer, primary_key=True)
+    item_id = Column(Integer, ForeignKey("items.id"), nullable=False)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False)
+    qty = Column(Float, default=0.0)
+    __table_args__ = (UniqueConstraint("item_id", "warehouse_id", name="uq_item_warehouse"),)
+
+    item = relationship("Item", back_populates="stock")
+    warehouse = relationship("Warehouse", back_populates="stock")
+
+
+class StockTransaction(Base):
+    __tablename__ = "stock_transactions"
+    id = Column(Integer, primary_key=True, index=True)
+    item_id = Column(Integer, ForeignKey("items.id"), nullable=False)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False)
+    qty = Column(Float, nullable=False)  # signed: + into warehouse, - out of warehouse
+    type = Column(String, nullable=False)  # receipt|issue|adjust|transfer_out|transfer_in|production_consume|production
+    reference = Column(String, default="")  # PO/SO/PROD number or free text
+    note = Column(Text, default="")
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+    item = relationship("Item", back_populates="transactions")
+    warehouse = relationship("Warehouse")
+
+
+class Vendor(Base):
+    __tablename__ = "vendors"
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    contact = Column(String, default="")
+    email = Column(String, default="")
+    phone = Column(String, default="")
+    address = Column(Text, default="")
+
+
+class Customer(Base):
+    __tablename__ = "customers"
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    contact = Column(String, default="")
+    email = Column(String, default="")
+    phone = Column(String, default="")
+    address = Column(Text, default="")
+
+
+class PurchaseOrder(Base):
+    __tablename__ = "purchase_orders"
+    id = Column(Integer, primary_key=True, index=True)
+    po_number = Column(String, unique=True, nullable=False, index=True)
+    vendor_id = Column(Integer, ForeignKey("vendors.id"), nullable=False)
+    status = Column(String, default="draft")  # draft | ordered | received | cancelled
+    note = Column(Text, default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    vendor = relationship("Vendor")
+    lines = relationship("PurchaseOrderLine", back_populates="po", cascade="all, delete-orphan")
+
+
+class PurchaseOrderLine(Base):
+    __tablename__ = "purchase_order_lines"
+    id = Column(Integer, primary_key=True)
+    po_id = Column(Integer, ForeignKey("purchase_orders.id"), nullable=False)
+    item_id = Column(Integer, ForeignKey("items.id"), nullable=False)
+    qty_ordered = Column(Float, nullable=False)
+    qty_received = Column(Float, default=0.0)
+    unit_cost = Column(Float, default=0.0)
+
+    po = relationship("PurchaseOrder", back_populates="lines")
+    item = relationship("Item")
+
+
+class SalesOrder(Base):
+    __tablename__ = "sales_orders"
+    id = Column(Integer, primary_key=True, index=True)
+    so_number = Column(String, unique=True, nullable=False, index=True)
+    customer_id = Column(Integer, ForeignKey("customers.id"), nullable=False)
+    status = Column(String, default="draft")  # draft | confirmed | shipped | cancelled
+    note = Column(Text, default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    customer = relationship("Customer")
+    lines = relationship("SalesOrderLine", back_populates="so", cascade="all, delete-orphan")
+
+
+class SalesOrderLine(Base):
+    __tablename__ = "sales_order_lines"
+    id = Column(Integer, primary_key=True)
+    so_id = Column(Integer, ForeignKey("sales_orders.id"), nullable=False)
+    item_id = Column(Integer, ForeignKey("items.id"), nullable=False)
+    qty_ordered = Column(Float, nullable=False)
+    qty_shipped = Column(Float, default=0.0)
+    unit_price = Column(Float, default=0.0)
+
+    so = relationship("SalesOrder", back_populates="lines")
+    item = relationship("Item")
+
+
+class BOMLine(Base):
+    __tablename__ = "bom_lines"
+    id = Column(Integer, primary_key=True)
+    assembly_id = Column(Integer, ForeignKey("items.id"), nullable=False)  # finished good
+    component_id = Column(Integer, ForeignKey("items.id"), nullable=False)
+    qty = Column(Float, nullable=False)
+    __table_args__ = (UniqueConstraint("assembly_id", "component_id", name="uq_bom_line"),)
+
+    assembly = relationship("Item", foreign_keys=[assembly_id])
+    component = relationship("Item", foreign_keys=[component_id])
+
+
+class ProductionOrder(Base):
+    __tablename__ = "production_orders"
+    id = Column(Integer, primary_key=True, index=True)
+    prod_number = Column(String, unique=True, nullable=False, index=True)
+    item_id = Column(Integer, ForeignKey("items.id"), nullable=False)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False)
+    qty = Column(Float, nullable=False)
+    status = Column(String, default="draft")  # draft | completed | cancelled
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    item = relationship("Item")
+    warehouse = relationship("Warehouse")

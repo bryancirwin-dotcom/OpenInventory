@@ -1,0 +1,186 @@
+import { useEffect, useState } from 'react'
+import { api } from '../api.js'
+import Modal from '../components/Modal.jsx'
+
+export default function Manufacturing() {
+  const [tab, setTab] = useState('bom')
+  const [boms, setBoms] = useState([])
+  const [items, setItems] = useState([])
+  const [warehouses, setWarehouses] = useState([])
+  const [prods, setProds] = useState([])
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  const [bomEdit, setBomEdit] = useState(null)  // {assembly_id, sku, name, lines:[{component_id, qty}]}
+  const [newProd, setNewProd] = useState(null)  // {item_id, warehouse_id, qty}
+  const [formError, setFormError] = useState('')
+
+  async function refresh() {
+    try {
+      const [b, i, w, p] = await Promise.all([api.listBOMs(), api.listItems(), api.listWarehouses(), api.listProds()])
+      setBoms(b); setItems(i); setWarehouses(w); setProds(p); setError('')
+    } catch (e) { setError(e.message) }
+  }
+
+  useEffect(() => { refresh() }, [])
+
+  async function openBomEditor(assemblyId) {
+    setFormError('')
+    try {
+      const bom = await api.getBOM(assemblyId)
+      setBomEdit({ assembly_id: bom.assembly_id, sku: bom.assembly_sku, name: bom.assembly_name,
+                   lines: bom.lines.map((l) => ({ component_id: l.component_id, qty: l.qty })) })
+    } catch (e) { setError(e.message) }
+  }
+
+
+  async function submitBom() {
+    setFormError('')
+    try {
+      await api.setBOM(bomEdit.assembly_id, bomEdit.lines.map((l) => ({ component_id: Number(l.component_id), qty: Number(l.qty) })))
+      setBomEdit(null)
+      setNotice('Bill of materials saved.')
+      refresh()
+    } catch (e) { setFormError(e.message) }
+  }
+
+  async function submitProd() {
+    setFormError('')
+    try {
+      await api.createProd({ item_id: Number(newProd.item_id), warehouse_id: Number(newProd.warehouse_id), qty: Number(newProd.qty) })
+      setNewProd(null)
+      setNotice('Production order created.')
+      refresh()
+    } catch (e) { setFormError(e.message) }
+  }
+
+  const componentOptions = () => items.filter((i) => i.id !== bomEdit?.assembly_id).map((i) => <option key={i.id} value={i.id}>{i.sku} — {i.name}</option>)
+  const statusBadge = (s) => ({ draft: 'amber', completed: 'green', cancelled: 'red' }[s] ?? 'gray')
+  const assemblyItems = items.filter((i) => i.item_type === 'assembly')
+
+  return (
+    <div>
+      <h1>Manufacturing</h1>
+      <p className="subtitle">Bills of materials and production orders — build finished goods from components</p>
+
+      <div className="toolbar">
+        <button className={`btn ${tab === 'bom' ? '' : 'secondary'}`} onClick={() => setTab('bom')}>Bill of materials</button>
+        <button className={`btn ${tab === 'orders' ? '' : 'secondary'}`} onClick={() => setTab('orders')}>Production orders</button>
+      </div>
+
+      {error && <div className="error">{error}</div>}
+      {notice && <div className="notice" onClick={() => setNotice('')}>{notice} (click to dismiss)</div>}
+
+      {tab === 'bom' && (
+        <>
+          <div className="panel">
+            <h2>Create / edit a BOM</h2>
+            <p className="muted" style={{ marginTop: 0 }}>Pick an assembly item to edit its component list. Any "assembly" item can have a BOM; editing a stock item as an assembly converts it.</p>
+            <select style={{ width: '100%', maxWidth: 480 }} value="" onChange={(e) => e.target.value && openBomEditor(Number(e.target.value))}>
+              <option value="">Select assembly item…</option>
+              {items.map((i) => <option key={i.id} value={i.id}>{i.sku} — {i.name} ({i.item_type})</option>)}
+            </select>
+          </div>
+          <div className="panel" style={{ padding: 0, overflow: 'auto' }}>
+            <table>
+              <thead><tr><th>Assembly</th><th>Name</th><th className="num">Components</th><th></th></tr></thead>
+              <tbody>
+                {boms.map((b) => (
+                  <tr key={b.assembly_id}>
+                    <td><strong>{b.sku}</strong></td>
+                    <td>{b.name}</td>
+                    <td className="num">{b.components}</td>
+                    <td><button className="btn small secondary" onClick={() => openBomEditor(b.assembly_id)}>Edit BOM</button></td>
+                  </tr>
+                ))}
+                {boms.length === 0 && <tr><td colSpan={4} className="muted" style={{ padding: 20, textAlign: 'center' }}>No bills of materials defined yet.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      {tab === 'orders' && (
+        <>
+          <div className="toolbar">
+            <button className="btn" disabled={assemblyItems.length === 0}
+              onClick={() => { setFormError(''); setNewProd({ item_id: assemblyItems[0]?.id ?? '', warehouse_id: warehouses[0]?.id ?? '', qty: 1 }) }}>
+              + New production order
+            </button>
+            {assemblyItems.length === 0 && <span className="muted">Create an "assembly"-type item with a BOM first.</span>}
+          </div>
+          <div className="panel" style={{ padding: 0, overflow: 'auto' }}>
+            <table>
+              <thead><tr><th>Prod #</th><th>Item</th><th>Warehouse</th><th className="num">Qty</th><th>Status</th><th>Created</th><th></th></tr></thead>
+              <tbody>
+                {prods.map((p) => (
+                  <tr key={p.id}>
+                    <td><strong>{p.prod_number}</strong></td>
+                    <td>{p.item_name}</td>
+                    <td>{p.warehouse_code}</td>
+                    <td className="num">{p.qty}</td>
+                    <td><span className={`badge ${statusBadge(p.status)}`}>{p.status}</span></td>
+                    <td>{new Date(p.created_at).toLocaleString()}</td>
+                    <td className="btn-row" style={{ flexWrap: 'nowrap' }}>
+                      {p.status === 'draft' && <>
+                        <button className="btn small" onClick={() => api.completeProd(p.id).then(refresh).catch((e) => setError(e.message))}>Complete</button>
+                        <button className="btn small danger" onClick={() => api.cancelProd(p.id).then(refresh).catch((e) => setError(e.message))}>Cancel</button>
+                      </>}
+                    </td>
+                  </tr>
+                ))}
+                {prods.length === 0 && <tr><td colSpan={7} className="muted" style={{ padding: 20, textAlign: 'center' }}>No production orders yet.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      {bomEdit && (
+        <Modal title={`BOM: ${bomEdit.sku} — ${bomEdit.name}`} onClose={() => setBomEdit(null)}
+          footer={<><button className="btn secondary" onClick={() => setBomEdit(null)}>Cancel</button>
+            <button className="btn" onClick={submitBom}>Save BOM</button></>}>
+          {formError && <div className="error">{formError}</div>}
+          {bomEdit.lines.map((line, idx) => (
+            <div key={idx} className="form-grid" style={{ marginBottom: 6, alignItems: 'end' }}>
+              <div>
+                <label>Component</label>
+                <select style={{ width: '100%' }} value={line.component_id} onChange={(e) => { const lines = [...bomEdit.lines]; lines[idx] = { ...line, component_id: e.target.value }; setBomEdit({ ...bomEdit, lines }) }}>
+                  {componentOptions()}
+                </select>
+              </div>
+              <div><label>Qty per assembly</label><input type="number" min="0" step="any" value={line.qty} onChange={(e) => { const lines = [...bomEdit.lines]; lines[idx] = { ...line, qty: e.target.value }; setBomEdit({ ...bomEdit, lines }) }} /></div>
+              <div><button className="btn small danger" onClick={() => setBomEdit({ ...bomEdit, lines: bomEdit.lines.filter((_, i) => i !== idx) })}>✕</button></div>
+            </div>
+          ))}
+          <button className="btn small secondary" onClick={() => {
+            const first = items.find((i) => i.id !== bomEdit.assembly_id)
+            setBomEdit({ ...bomEdit, lines: [...bomEdit.lines, { component_id: first?.id ?? '', qty: 1 }] })
+          }}>+ Add component</button>
+        </Modal>
+      )}
+
+      {newProd && (
+        <Modal title="New production order" onClose={() => setNewProd(null)}
+          footer={<><button className="btn secondary" onClick={() => setNewProd(null)}>Cancel</button>
+            <button className="btn" onClick={submitProd}>Create</button></>}>
+          {formError && <div className="error">{formError}</div>}
+          <div className="form-row"><label>Assembly to build</label>
+            <select style={{ width: '100%' }} value={newProd.item_id} onChange={(e) => setNewProd({ ...newProd, item_id: e.target.value })}>
+              {assemblyItems.map((i) => <option key={i.id} value={i.id}>{i.sku} — {i.name}</option>)}
+            </select>
+          </div>
+          <div className="form-grid">
+            <div><label>Warehouse</label>
+              <select style={{ width: '100%' }} value={newProd.warehouse_id} onChange={(e) => setNewProd({ ...newProd, warehouse_id: e.target.value })}>
+                {warehouses.map((w) => <option key={w.id} value={w.id}>{w.code} — {w.name}</option>)}
+              </select>
+            </div>
+            <div><label>Qty to build</label><input type="number" min="1" step="any" value={newProd.qty} onChange={(e) => setNewProd({ ...newProd, qty: e.target.value })} autoFocus /></div>
+          </div>
+          <p className="muted">Completing the order consumes the BOM components and produces the assembly, in one all-or-nothing step.</p>
+        </Modal>
+      )}
+    </div>
+  )
+}

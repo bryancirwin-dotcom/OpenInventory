@@ -1,0 +1,69 @@
+const BASE = '/api'
+
+async function request(path, { method = 'GET', body } = {}) {
+  const res = await fetch(BASE + path, {
+    method,
+    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+  if (!res.ok) {
+    let detail = res.statusText
+    try {
+      const data = await res.json()
+      detail = data.detail ?? JSON.stringify(data)
+    } catch { /* non-JSON error */ }
+    throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail))
+  }
+  if (res.status === 204) return null
+  return res.json()
+}
+
+export const api = {
+  dashboard: () => request('/dashboard'),
+  valuation: () => request('/dashboard/reports/valuation'),
+
+  listItems: (search = '', includeInactive = false) =>
+    request(`/items?search=${encodeURIComponent(search)}&include_inactive=${includeInactive}`),
+  listCategories: () => request('/items/categories'),
+  createItem: (item) => request('/items', { method: 'POST', body: item }),
+  updateItem: (id, item) => request(`/items/${id}`, { method: 'PUT', body: item }),
+  deleteItem: (id) => request(`/items/${id}`, { method: 'DELETE' }),
+
+  listWarehouses: () => request('/warehouses'),
+  createWarehouse: (wh) => request('/warehouses', { method: 'POST', body: wh }),
+
+  balances: (warehouseId, lowOnly = false) =>
+    request(`/stock/balances${warehouseId ? `?warehouse_id=${warehouseId}` : ''}${lowOnly ? (warehouseId ? '&' : '?') + 'low_stock_only=true' : ''}`),
+  adjustStock: (payload) => request('/stock/adjust', { method: 'POST', body: payload }),
+  transferStock: (payload) => request('/stock/transfer', { method: 'POST', body: payload }),
+  transactions: (params = {}) => {
+    const qs = new URLSearchParams()
+    for (const [k, v] of Object.entries(params)) if (v) qs.set(k, v)
+    const s = qs.toString()
+    return request(`/stock/transactions${s ? `?${s}` : ''}`)
+  },
+
+  listVendors: () => request('/vendors'),
+  createVendor: (v) => request('/vendors', { method: 'POST', body: v }),
+  listCustomers: () => request('/customers'),
+  createCustomer: (c) => request('/customers', { method: 'POST', body: c }),
+
+  listPOs: () => request('/purchase-orders'),
+  createPO: (po) => request('/purchase-orders', { method: 'POST', body: po }),
+  receivePO: (id, warehouseId) => request(`/purchase-orders/${id}/receive`, { method: 'POST', body: { warehouse_id: warehouseId } }),
+  cancelPO: (id) => request(`/purchase-orders/${id}/cancel`, { method: 'POST' }),
+
+  listSOs: () => request('/sales-orders'),
+  createSO: (so) => request('/sales-orders', { method: 'POST', body: so }),
+  shipSO: (id, warehouseId) => request(`/sales-orders/${id}/ship`, { method: 'POST', body: { warehouse_id: warehouseId } }),
+  cancelSO: (id) => request(`/sales-orders/${id}/cancel`, { method: 'POST' }),
+
+  listBOMs: () => request('/bom'),
+  getBOM: (assemblyId) => request(`/bom/${assemblyId}`),
+  setBOM: (assemblyId, lines) => request(`/bom/${assemblyId}`, { method: 'PUT', body: { lines } }),
+
+  listProds: () => request('/production-orders'),
+  createProd: (p) => request('/production-orders', { method: 'POST', body: p }),
+  completeProd: (id) => request(`/production-orders/${id}/complete`, { method: 'POST' }),
+  cancelProd: (id) => request(`/production-orders/${id}/cancel`, { method: 'POST' }),
+}

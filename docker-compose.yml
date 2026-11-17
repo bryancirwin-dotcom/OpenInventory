@@ -1,0 +1,11 @@
+services:
+  openinventory:
+    build: .
+    ports:
+      - "8410:8410"
+    volumes:
+      - openinventory-data:/data
+    restart: unless-stopped
+
+volumes:
+  openinventory-data:

@@ -1,0 +1,44 @@
+import os
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+
+from .database import engine, Base
+from .routers import (
+    items, warehouses, stock, parties, purchasing, sales,
+    manufacturing, production, dashboard,
+)
+
+Base.metadata.create_all(bind=engine)
+
+app = FastAPI(
+    title="OpenInventory API",
+    description="Open source inventory, purchasing, sales and light manufacturing API.",
+    version="0.1.0",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # dev-friendly; tighten in production via reverse proxy
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+for r in (items.router, warehouses.router, stock.router, parties.router,
+          purchasing.router, sales.router, manufacturing.router,
+          production.router, dashboard.router):
+    app.include_router(r)
+
+
+@app.get("/api/health")
+def health():
+    return {"status": "ok"}
+
+
+# If the frontend has been built (frontend/dist exists), serve it from the same
+# process so a single uvicorn instance is the whole app. API routes are matched first.
+_FRONTEND_DIST = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                              "frontend", "dist")
+if os.path.isdir(_FRONTEND_DIST):
+    app.mount("/", StaticFiles(directory=_FRONTEND_DIST, html=True), name="frontend")

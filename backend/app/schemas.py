@@ -1,0 +1,201 @@
+from datetime import datetime
+from typing import Optional, List
+from pydantic import BaseModel, ConfigDict
+
+
+class ItemIn(BaseModel):
+    sku: str
+    name: str
+    description: str = ""
+    item_type: str = "stock"
+    category: str = ""
+    unit: str = "ea"
+    barcode: str = ""
+    unit_cost: float = 0.0
+    unit_price: float = 0.0
+    reorder_level: float = 0.0
+    is_active: bool = True
+
+
+class ItemOut(ItemIn):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    total_qty: float = 0.0
+
+
+class WarehouseIn(BaseModel):
+    code: str
+    name: str
+
+
+class WarehouseOut(WarehouseIn):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+
+
+class StockAdjustIn(BaseModel):
+    item_id: int
+    warehouse_id: int
+    qty: float  # signed
+    reference: str = ""
+    note: str = ""
+
+
+class StockTransferIn(BaseModel):
+    item_id: int
+    from_warehouse_id: int
+    to_warehouse_id: int
+    qty: float  # positive
+    note: str = ""
+
+
+class TransactionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    item_id: int
+    warehouse_id: int
+    qty: float
+    type: str
+    reference: str
+    note: str
+    created_at: datetime
+    sku: Optional[str] = None
+    item_name: Optional[str] = None
+    warehouse_code: Optional[str] = None
+
+
+class VendorIn(BaseModel):
+    name: str
+    contact: str = ""
+    email: str = ""
+    phone: str = ""
+    address: str = ""
+
+
+class VendorOut(VendorIn):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+
+
+class CustomerIn(BaseModel):
+    name: str
+    contact: str = ""
+    email: str = ""
+    phone: str = ""
+    address: str = ""
+
+
+class CustomerOut(CustomerIn):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+
+
+class POLineIn(BaseModel):
+    item_id: int
+    qty_ordered: float
+    unit_cost: float = 0.0
+
+
+class POIn(BaseModel):
+    vendor_id: int
+    note: str = ""
+    lines: List[POLineIn]
+
+
+class POReceiveIn(BaseModel):
+    warehouse_id: int
+    # optional partial receipt: {line_id: qty}; if omitted, receive all outstanding
+    receipts: Optional[dict[int, float]] = None
+
+
+class POLineOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    item_id: int
+    sku: Optional[str] = None
+    item_name: Optional[str] = None
+    qty_ordered: float
+    qty_received: float
+    unit_cost: float
+
+
+class POOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    po_number: str
+    vendor_id: int
+    vendor_name: Optional[str] = None
+    status: str
+    note: str
+    created_at: datetime
+    lines: List[POLineOut] = []
+    total: float = 0.0
+
+
+class SOLineIn(BaseModel):
+    item_id: int
+    qty_ordered: float
+    unit_price: float = 0.0
+
+
+class SOIn(BaseModel):
+    customer_id: int
+    note: str = ""
+    lines: List[SOLineIn]
+
+
+class SOShipIn(BaseModel):
+    warehouse_id: int
+    shipments: Optional[dict[int, float]] = None
+
+
+class SOLineOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    item_id: int
+    sku: Optional[str] = None
+    item_name: Optional[str] = None
+    qty_ordered: float
+    qty_shipped: float
+    unit_price: float
+
+
+class SOOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    so_number: str
+    customer_id: int
+    customer_name: Optional[str] = None
+    status: str
+    note: str
+    created_at: datetime
+    lines: List[SOLineOut] = []
+    total: float = 0.0
+
+
+class BOMLineIn(BaseModel):
+    component_id: int
+    qty: float
+
+
+class BOMSetIn(BaseModel):
+    lines: List[BOMLineIn]
+
+
+class ProductionOrderIn(BaseModel):
+    item_id: int
+    warehouse_id: int
+    qty: float
+
+
+class ProductionOrderOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    prod_number: str
+    item_id: int
+    item_name: Optional[str] = None
+    warehouse_id: int
+    warehouse_code: Optional[str] = None
+    qty: float
+    status: str
+    created_at: datetime

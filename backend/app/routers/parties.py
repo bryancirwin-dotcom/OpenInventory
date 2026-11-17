@@ -1,0 +1,76 @@
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
+from ..database import get_db
+from .. import models, schemas
+
+router = APIRouter(prefix="/api", tags=["parties"])
+
+
+@router.get("/vendors", response_model=list[schemas.VendorOut])
+def list_vendors(db: Session = Depends(get_db)):
+    return db.query(models.Vendor).order_by(models.Vendor.name).all()
+
+
+@router.post("/vendors", response_model=schemas.VendorOut, status_code=201)
+def create_vendor(payload: schemas.VendorIn, db: Session = Depends(get_db)):
+    v = models.Vendor(**payload.model_dump())
+    db.add(v)
+    db.commit()
+    db.refresh(v)
+    return v
+
+
+@router.put("/vendors/{vendor_id}", response_model=schemas.VendorOut)
+def update_vendor(vendor_id: int, payload: schemas.VendorIn, db: Session = Depends(get_db)):
+    v = db.query(models.Vendor).get(vendor_id)
+    if not v:
+        from fastapi import HTTPException
+        raise HTTPException(404, "Vendor not found")
+    for k, val in payload.model_dump().items():
+        setattr(v, k, val)
+    db.commit()
+    db.refresh(v)
+    return v
+
+
+@router.delete("/vendors/{vendor_id}", status_code=204)
+def delete_vendor(vendor_id: int, db: Session = Depends(get_db)):
+    v = db.query(models.Vendor).get(vendor_id)
+    if v:
+        db.delete(v)
+        db.commit()
+
+
+@router.get("/customers", response_model=list[schemas.CustomerOut])
+def list_customers(db: Session = Depends(get_db)):
+    return db.query(models.Customer).order_by(models.Customer.name).all()
+
+
+@router.post("/customers", response_model=schemas.CustomerOut, status_code=201)
+def create_customer(payload: schemas.CustomerIn, db: Session = Depends(get_db)):
+    c = models.Customer(**payload.model_dump())
+    db.add(c)
+    db.commit()
+    db.refresh(c)
+    return c
+
+
+@router.put("/customers/{customer_id}", response_model=schemas.CustomerOut)
+def update_customer(customer_id: int, payload: schemas.CustomerIn, db: Session = Depends(get_db)):
+    c = db.query(models.Customer).get(customer_id)
+    if not c:
+        from fastapi import HTTPException
+        raise HTTPException(404, "Customer not found")
+    for k, val in payload.model_dump().items():
+        setattr(c, k, val)
+    db.commit()
+    db.refresh(c)
+    return c
+
+
+@router.delete("/customers/{customer_id}", status_code=204)
+def delete_customer(customer_id: int, db: Session = Depends(get_db)):
+    c = db.query(models.Customer).get(customer_id)
+    if c:
+        db.delete(c)
+        db.commit()

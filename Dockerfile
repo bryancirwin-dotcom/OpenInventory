@@ -1,0 +1,20 @@
+# OpenInventory — all-in-one image (frontend build + API + SQLite in a volume)
+FROM node:20-alpine AS frontend
+WORKDIR /build
+COPY frontend/package.json frontend/package-lock.json* ./
+RUN npm install
+COPY frontend/ ./
+RUN npm run build
+
+FROM python:3.12-slim AS runtime
+WORKDIR /app
+COPY backend/requirements.txt ./backend/requirements.txt
+RUN pip install --no-cache-dir -r backend/requirements.txt
+COPY backend/ ./backend/
+COPY --from=frontend /build/dist ./frontend/dist
+WORKDIR /app/backend
+# SQLite lives on a volume so data survives container replacement
+VOLUME ["/data"]
+ENV DATABASE_URL=sqlite:////data/openinventory.db
+EXPOSE 8410
+CMD ["sh", "-c", "python -m app.seed && uvicorn app.main:app --host 0.0.0.0 --port 8410"]

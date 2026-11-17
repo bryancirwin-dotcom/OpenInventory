@@ -1,0 +1,181 @@
+import { useEffect, useState } from 'react'
+import { api } from '../api.js'
+import Modal from '../components/Modal.jsx'
+
+const money = (n) => `$${Number(n || 0).toFixed(2)}`
+
+export default function Purchasing() {
+  const [tab, setTab] = useState('pos')
+  const [pos, setPos] = useState([])
+  const [vendors, setVendors] = useState([])
+  const [items, setItems] = useState([])
+  const [warehouses, setWarehouses] = useState([])
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  const [creating, setCreating] = useState(false)          // PO draft {vendor_id, note, lines:[{item_id, qty_ordered, unit_cost}]}
+  const [receiving, setReceiving] = useState(null)         // po being received + warehouse_id
+  const [receivingWh, setReceivingWh] = useState('')
+  const [newVendor, setNewVendor] = useState(null)         // {name, contact, email, phone, address}
+  const [formError, setFormError] = useState('')
+
+  async function refresh() {
+    try {
+      const [p, v, i, w] = await Promise.all([api.listPOs(), api.listVendors(), api.listItems(), api.listWarehouses()])
+      setPos(p); setVendors(v); setItems(i); setWarehouses(w); setError('')
+    } catch (e) { setError(e.message) }
+  }
+
+  useEffect(() => { refresh() }, [])
+
+  function startCreate() {
+    setFormError('')
+    setCreating({ vendor_id: vendors[0]?.id ?? '', note: '', lines: [{ item_id: items[0]?.id ?? '', qty_ordered: 1, unit_cost: items[0]?.unit_cost ?? 0 }] })
+  }
+
+  async function submitPO() {
+    setFormError('')
+    try {
+      await api.createPO({
+        vendor_id: Number(creating.vendor_id),
+        note: creating.note,
+        lines: creating.lines.map((l) => ({ item_id: Number(l.item_id), qty_ordered: Number(l.qty_ordered), unit_cost: Number(l.unit_cost) })),
+      })
+      setCreating(false)
+      setNotice('Purchase order created.')
+      refresh()
+    } catch (e) { setFormError(e.message) }
+  }
+
+  async function submitReceive() {
+    try {
+      await api.receivePO(receiving.id, Number(receivingWh))
+      setReceiving(null)
+      setNotice('Goods received into stock.')
+      refresh()
+    } catch (e) { setFormError(e.message) }
+  }
+
+  async function submitVendor() {
+    try {
+      await api.createVendor(newVendor)
+      setNewVendor(null)
+      refresh()
+    } catch (e) { setFormError(e.message) }
+  }
+
+  const statusBadge = (s) => ({ draft: 'gray', ordered: 'amber', received: 'green', cancelled: 'red' }[s] ?? 'gray')
+
+  return (
+    <div>
+      <h1>Purchasing</h1>
+      <p className="subtitle">Raise purchase orders, receive goods, manage vendors</p>
+
+      <div className="toolbar">
+        <button className={`btn ${tab === 'pos' ? '' : 'secondary'}`} onClick={() => setTab('pos')}>Purchase orders</button>
+        <button className={`btn ${tab === 'vendors' ? '' : 'secondary'}`} onClick={() => setTab('vendors')}>Vendors ({vendors.length})</button>
+      </div>
+
+      {error && <div className="error">{error}</div>}
+      {notice && <div className="notice" onClick={() => setNotice('')}>{notice} (click to dismiss)</div>}
+
+      {tab === 'pos' && (
+        <>
+          <div className="toolbar"><button className="btn" onClick={startCreate} disabled={!vendors.length || !items.length}>+ New purchase order</button></div>
+          <div className="panel" style={{ padding: 0, overflow: 'auto' }}>
+            <table>
+              <thead><tr><th>PO #</th><th>Vendor</th><th>Created</th><th>Status</th><th>Lines</th><th className="num">Total</th><th></th></tr></thead>
+              <tbody>
+                {pos.map((po) => (
+                  <tr key={po.id}>
+                    <td><strong>{po.po_number}</strong></td>
+                    <td>{po.vendor_name}</td>
+                    <td>{new Date(po.created_at).toLocaleDateString()}</td>
+                    <td><span className={`badge ${statusBadge(po.status)}`}>{po.status}</span></td>
+                    <td>{po.lines.map((l) => `${l.sku} ×${l.qty_ordered} (recd ${l.qty_received})`).join(', ')}</td>
+                    <td className="num">{money(po.total)}</td>
+                    <td className="btn-row" style={{ flexWrap: 'nowrap' }}>
+                      {po.status === 'ordered' && <>
+                        <button className="btn small" onClick={() => { setFormError(''); setReceiving(po); setReceivingWh(warehouses[0]?.id ?? '') }}>Receive</button>
+                        <button className="btn small danger" onClick={() => api.cancelPO(po.id).then(refresh).catch((e) => setError(e.message))}>Cancel</button>
+                      </>}
+                    </td>
+                  </tr>
+                ))}
+                {pos.length === 0 && <tr><td colSpan={7} className="muted" style={{ padding: 20, textAlign: 'center' }}>No purchase orders yet.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      {tab === 'vendors' && (
+        <>
+          <div className="toolbar"><button className="btn" onClick={() => { setFormError(''); setNewVendor({ name: '', contact: '', email: '', phone: '', address: '' }) }}>+ New vendor</button></div>
+          <div className="panel" style={{ padding: 0, overflow: 'auto' }}>
+            <table>
+              <thead><tr><th>Name</th><th>Contact</th><th>Email</th><th>Phone</th></tr></thead>
+              <tbody>
+                {vendors.map((v) => <tr key={v.id}><td><strong>{v.name}</strong></td><td>{v.contact}</td><td>{v.email}</td><td>{v.phone}</td></tr>)}
+                {vendors.length === 0 && <tr><td colSpan={4} className="muted" style={{ padding: 20, textAlign: 'center' }}>No vendors yet.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      {creating && (
+        <Modal title="New purchase order" onClose={() => setCreating(false)}
+          footer={<><button className="btn secondary" onClick={() => setCreating(false)}>Cancel</button>
+            <button className="btn" onClick={submitPO}>Create PO</button></>}>
+          {formError && <div className="error">{formError}</div>}
+          <div className="form-row"><label>Vendor *</label>
+            <select style={{ width: '100%' }} value={creating.vendor_id} onChange={(e) => setCreating({ ...creating, vendor_id: e.target.value })}>
+              {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+            </select>
+          </div>
+          <label>Lines</label>
+          {creating.lines.map((line, idx) => (
+            <div key={idx} className="form-grid" style={{ marginBottom: 6, alignItems: 'end' }}>
+              <div><select value={line.item_id} onChange={(e) => {
+                const lines = [...creating.lines]; lines[idx] = { ...line, item_id: e.target.value, unit_cost: items.find((i) => i.id === Number(e.target.value))?.unit_cost ?? 0 }; setCreating({ ...creating, lines })
+              }}>{items.map((i) => <option key={i.id} value={i.id}>{i.sku} — {i.name}</option>)}</select></div>
+              <div><input type="number" min="0" step="any" placeholder="Qty" value={line.qty_ordered} onChange={(e) => { const lines = [...creating.lines]; lines[idx] = { ...line, qty_ordered: e.target.value }; setCreating({ ...creating, lines }) }} /></div>
+              <div><input type="number" min="0" step="0.01" placeholder="Unit cost" value={line.unit_cost} onChange={(e) => { const lines = [...creating.lines]; lines[idx] = { ...line, unit_cost: e.target.value }; setCreating({ ...creating, lines }) }} /></div>
+              <div><button className="btn small danger" onClick={() => setCreating({ ...creating, lines: creating.lines.filter((_, i) => i !== idx) })}>✕</button></div>
+            </div>
+          ))}
+          <button className="btn small secondary" onClick={() => setCreating({ ...creating, lines: [...creating.lines, { item_id: items[0]?.id ?? '', qty_ordered: 1, unit_cost: 0 }] })}>+ Add line</button>
+          <div className="form-row mt"><label>Note</label><input style={{ width: '100%' }} value={creating.note} onChange={(e) => setCreating({ ...creating, note: e.target.value })} /></div>
+        </Modal>
+      )}
+
+      {receiving && (
+        <Modal title={`Receive ${receiving.po_number}`} onClose={() => setReceiving(null)}
+          footer={<><button className="btn secondary" onClick={() => setReceiving(null)}>Cancel</button>
+            <button className="btn" onClick={submitReceive}>Receive all outstanding</button></>}>
+          {formError && <div className="error">{formError}</div>}
+          <p className="muted" style={{ marginTop: 0 }}>Receiving the full outstanding quantity of every line into:</p>
+          <select style={{ width: '100%' }} value={receivingWh} onChange={(e) => setReceivingWh(e.target.value)}>
+            {warehouses.map((w) => <option key={w.id} value={w.id}>{w.code} — {w.name}</option>)}
+          </select>
+        </Modal>
+      )}
+
+      {newVendor && (
+        <Modal title="New vendor" onClose={() => setNewVendor(null)}
+          footer={<><button className="btn secondary" onClick={() => setNewVendor(null)}>Cancel</button>
+            <button className="btn" onClick={submitVendor}>Create vendor</button></>}>
+          {formError && <div className="error">{formError}</div>}
+          <div className="form-grid">
+            <div style={{ gridColumn: '1 / -1' }}><label>Name *</label><input style={{ width: '100%' }} value={newVendor.name} onChange={(e) => setNewVendor({ ...newVendor, name: e.target.value })} autoFocus /></div>
+            <div><label>Contact</label><input value={newVendor.contact} onChange={(e) => setNewVendor({ ...newVendor, contact: e.target.value })} /></div>
+            <div><label>Email</label><input value={newVendor.email} onChange={(e) => setNewVendor({ ...newVendor, email: e.target.value })} /></div>
+            <div><label>Phone</label><input value={newVendor.phone} onChange={(e) => setNewVendor({ ...newVendor, phone: e.target.value })} /></div>
+            <div style={{ gridColumn: '1 / -1' }}><label>Address</label><input style={{ width: '100%' }} value={newVendor.address} onChange={(e) => setNewVendor({ ...newVendor, address: e.target.value })} /></div>
+          </div>
+        </Modal>
+      )}
+    </div>
+  )
+}

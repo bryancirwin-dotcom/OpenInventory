@@ -1,0 +1,138 @@
+import { useEffect, useState } from 'react'
+import { api } from '../api.js'
+import Modal from '../components/Modal.jsx'
+
+const emptyItem = {
+  sku: '', name: '', description: '', item_type: 'stock', category: '', unit: 'ea',
+  barcode: '', unit_cost: 0, unit_price: 0, reorder_level: 0, is_active: true,
+}
+
+export default function Items() {
+  const [items, setItems] = useState([])
+  const [search, setSearch] = useState('')
+  const [includeInactive, setIncludeInactive] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [editing, setEditing] = useState(null) // item being edited, or emptyItem for new
+  const [formError, setFormError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  async function refresh() {
+    setLoading(true)
+    try {
+      setItems(await api.listItems(search, includeInactive))
+      setError('')
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    const t = setTimeout(refresh, 200)
+    return () => clearTimeout(t)
+  }, [search, includeInactive])
+
+  async function save() {
+    setSaving(true)
+    setFormError('')
+    try {
+      const payload = {
+        ...editing,
+        unit_cost: Number(editing.unit_cost) || 0,
+        unit_price: Number(editing.unit_price) || 0,
+        reorder_level: Number(editing.reorder_level) || 0,
+      }
+      if (editing.id) await api.updateItem(editing.id, payload)
+      else await api.createItem(payload)
+      setEditing(null)
+      await refresh()
+    } catch (e) {
+      setFormError(e.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function deactivate(item) {
+    if (!confirm(`Deactivate ${item.sku}? (history is preserved)`)) return
+    await api.deleteItem(item.id)
+    refresh()
+  }
+
+  return (
+    <div>
+      <h1>Items</h1>
+      <p className="subtitle">Your product and component catalog — type or scan into the search box (barcode scanners act as keyboards)</p>
+
+      <div className="toolbar">
+        <input type="search" placeholder="Search SKU, name, description or barcode…" value={search} onChange={(e) => setSearch(e.target.value)} autoFocus />
+        <label style={{ display: 'flex', alignItems: 'center', gap: 6, margin: 0 }}>
+          <input type="checkbox" checked={includeInactive} onChange={(e) => setIncludeInactive(e.target.checked)} /> Show inactive
+        </label>
+        <button className="btn" onClick={() => { setFormError(''); setEditing({ ...emptyItem }) }}>+ New item</button>
+      </div>
+
+      {error && <div className="error">{error}</div>}
+
+      <div className="panel" style={{ padding: 0, overflow: 'auto' }}>
+        <table>
+          <thead>
+            <tr><th>SKU</th><th>Name</th><th>Type</th><th>Category</th><th>Unit</th><th>Barcode</th><th className="num">On hand</th><th className="num">Cost</th><th className="num">Price</th><th></th></tr>
+          </thead>
+          <tbody>
+            {items.map((i) => (
+              <tr key={i.id} style={i.is_active ? undefined : { opacity: 0.45 }}>
+                <td><strong>{i.sku}</strong></td>
+                <td>{i.name}</td>
+                <td><span className="badge gray">{i.item_type}</span></td>
+                <td>{i.category}</td>
+                <td>{i.unit}</td>
+                <td>{i.barcode}</td>
+                <td className="num">{i.total_qty}</td>
+                <td className="num">${Number(i.unit_cost).toFixed(2)}</td>
+                <td className="num">${Number(i.unit_price).toFixed(2)}</td>
+                <td className="btn-row" style={{ flexWrap: 'nowrap' }}>
+                  <button className="btn small secondary" onClick={() => { setFormError(''); setEditing({ ...i }) }}>Edit</button>
+                  {i.is_active && <button className="btn small danger" onClick={() => deactivate(i)}>Off</button>}
+                </td>
+              </tr>
+            ))}
+            {!loading && items.length === 0 && (
+              <tr><td colSpan={10} className="muted" style={{ padding: 20, textAlign: 'center' }}>No items match.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {editing && (
+        <Modal title={editing.id ? `Edit ${editing.sku}` : 'New item'} onClose={() => setEditing(null)}
+          footer={<>
+            <button className="btn secondary" onClick={() => setEditing(null)}>Cancel</button>
+            <button className="btn" disabled={saving} onClick={save}>{saving ? 'Saving…' : 'Save item'}</button>
+          </>}>
+          {formError && <div className="error">{formError}</div>}
+          <div className="form-grid">
+            <div><label>SKU *</label><input value={editing.sku} onChange={(e) => setEditing({ ...editing, sku: e.target.value })} /></div>
+            <div><label>Name *</label><input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></div>
+            <div><label>Type</label>
+              <select value={editing.item_type} onChange={(e) => setEditing({ ...editing, item_type: e.target.value })}>
+                <option value="stock">Stock / raw part</option>
+                <option value="assembly">Assembly (has BOM)</option>
+                <option value="service">Service (no stock)</option>
+              </select>
+            </div>
+            <div><label>Category</label><input value={editing.category} onChange={(e) => setEditing({ ...editing, category: e.target.value })} /></div>
+            <div><label>Unit</label><input value={editing.unit} onChange={(e) => setEditing({ ...editing, unit: e.target.value })} /></div>
+            <div><label>Barcode</label><input value={editing.barcode} onChange={(e) => setEditing({ ...editing, barcode: e.target.value })} /></div>
+            <div><label>Unit cost ($)</label><input type="number" step="0.01" min="0" value={editing.unit_cost} onChange={(e) => setEditing({ ...editing, unit_cost: e.target.value })} /></div>
+            <div><label>Unit price ($)</label><input type="number" step="0.01" min="0" value={editing.unit_price} onChange={(e) => setEditing({ ...editing, unit_price: e.target.value })} /></div>
+            <div><label>Reorder level</label><input type="number" step="1" min="0" value={editing.reorder_level} onChange={(e) => setEditing({ ...editing, reorder_level: e.target.value })} /></div>
+          </div>
+          <div className="form-row"><label>Description</label><textarea rows={2} style={{ width: '100%' }} value={editing.description} onChange={(e) => setEditing({ ...editing, description: e.target.value })} /></div>
+        </Modal>
+      )}
+    </div>
+  )
+}
