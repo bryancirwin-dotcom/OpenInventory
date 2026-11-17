@@ -15,7 +15,7 @@ def dashboard(db: Session = Depends(get_db)):
     totals = {}
     for b in balances:
         totals[b.item_id] = totals.get(b.item_id, 0.0) + b.qty
-    low = [i for i in items if i.item_type != "service"
+    low = [i for i in items if i.item_type != "service" and i.reorder_level > 0
            and totals.get(i.id, 0.0) <= i.reorder_level]
     stock_value = sum(i.unit_cost * totals.get(i.id, 0.0) for i in items)
     pending_pos = db.query(models.PurchaseOrder).filter(
