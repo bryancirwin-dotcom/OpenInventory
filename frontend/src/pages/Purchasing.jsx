@@ -220,7 +220,7 @@ export default function Purchasing({ onNavigate }) {
           size={showPdf ? 'wide' : 'default'}
           footer={<>
             <button className="btn secondary" onClick={() => setShowPdf((v) => !v)}>{showPdf ? 'Hide PDF' : 'View PDF'}</button>
-            <a className="btn secondary" href={`/api/purchase-orders/${viewingPO.id}/pdf`} target="_blank" rel="noreferrer">Download PDF</a>
+            <a className="btn secondary" href={`/api/purchase-orders/${viewingPO.id}/pdf?download=1`}>Download PDF</a>
             <button className="btn secondary" disabled={emailing} onClick={emailPurchaseOrder}>{emailing ? 'Sending…' : 'Email to vendor'}</button>
             <button className="btn" onClick={() => setViewingPO(null)}>Close</button>
           </>}>

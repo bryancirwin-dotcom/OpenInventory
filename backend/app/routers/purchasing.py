@@ -168,13 +168,14 @@ def _render_po_pdf(po: models.PurchaseOrder) -> bytes:
 
 
 @router.get("/{po_id}/pdf")
-def po_pdf(po_id: int, db: Session = Depends(get_db)):
+def po_pdf(po_id: int, download: bool = False, db: Session = Depends(get_db)):
     po = db.query(models.PurchaseOrder).get(po_id)
     if not po:
         raise HTTPException(404, "Purchase order not found")
     pdf = _render_po_pdf(po)
+    disposition = "attachment" if download else "inline"
     return Response(content=pdf, media_type="application/pdf",
-                    headers={"Content-Disposition": f'attachment; filename="{po.po_number}.pdf"'})
+                    headers={"Content-Disposition": f'{disposition}; filename="{po.po_number}.pdf"'})
 
 
 @router.post("/{po_id}/email")
