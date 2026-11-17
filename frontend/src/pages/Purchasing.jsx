@@ -25,6 +25,7 @@ export default function Purchasing({ onNavigate }) {
 
   const [creating, setCreating] = useState(false)          // PO draft {vendor_id, note, lines:[{item_id, qty_ordered, unit_cost}]}
   const [receiving, setReceiving] = useState(null)         // po being received + warehouse_id
+  const [receiptQtys, setReceiptQtys] = useState({})        // {line_id: string qty}
   const [receivingWh, setReceivingWh] = useState('')
   const [newVendor, setNewVendor] = useState(null)         // {name, contact, email, phone, address}
   const [formError, setFormError] = useState('')
@@ -90,11 +91,39 @@ export default function Purchasing({ onNavigate }) {
     } catch (e) { setFormError(e.message) }
   }
 
+  function openReceive(po) {
+    setFormError('')
+    setReceiving(po)
+    setReceivingWh(warehouses[0]?.id ?? '')
+    setReceiptQtys(Object.fromEntries(po.lines.map((l) => [l.id, String(l.qty_ordered - l.qty_received)])))
+  }
+
   async function submitReceive() {
+    setFormError('')
+    const receipts = {}
+    for (const l of receiving.lines) {
+      const outstanding = l.qty_ordered - l.qty_received
+      const raw = receiptQtys[l.id]
+      const qty = raw === '' ? 0 : Number(raw)
+      if (!Number.isFinite(qty) || qty < 0) {
+        setFormError(`Invalid qty for ${l.sku}`)
+        return
+      }
+      if (qty > outstanding + 1e-9) {
+        setFormError(`Cannot receive ${qty} of ${l.sku} — only ${outstanding} outstanding`)
+        return
+      }
+      if (qty > 0) receipts[l.id] = qty
+    }
+    if (Object.keys(receipts).length === 0) {
+      setFormError('Enter at least one line to receive')
+      return
+    }
     try {
-      await api.receivePO(receiving.id, Number(receivingWh))
+      const updated = await api.receivePO(receiving.id, Number(receivingWh), receipts)
+      const got = Object.values(receipts).reduce((a, b) => a + b, 0)
       setReceiving(null)
-      setNotice('Goods received into stock.')
+      setNotice(`Received ${got} unit(s) against ${updated.po_number}.`)
       refresh()
     } catch (e) { setFormError(e.message) }
   }
@@ -147,7 +176,7 @@ export default function Purchasing({ onNavigate }) {
                     <td className="num">{money(po.total)}</td>
                     <td className="btn-row" style={{ flexWrap: 'nowrap' }}>
                       {po.status === 'ordered' && <>
-                        <button className="btn small" onClick={() => { setFormError(''); setReceiving(po); setReceivingWh(warehouses[0]?.id ?? '') }}>Receive</button>
+                        <button className="btn small" onClick={() => openReceive(po)}>Receive</button>
                         <button className="btn small danger" onClick={() => api.cancelPO(po.id).then(refresh).catch((e) => setError(e.message))}>Cancel</button>
                       </>}
                     </td>
@@ -271,14 +300,48 @@ export default function Purchasing({ onNavigate }) {
       )}
 
       {receiving && (
-        <Modal title={`Receive ${receiving.po_number}`} onClose={() => setReceiving(null)}
+        <Modal title={`Receive ${receiving.po_number} — partial receipts supported`} onClose={() => setReceiving(null)} size="wide"
           footer={<><button className="btn secondary" onClick={() => setReceiving(null)}>Cancel</button>
-            <button className="btn" onClick={submitReceive}>Receive all outstanding</button></>}>
+            <button className="btn" onClick={submitReceive}>Receive entered quantities</button></>}>
           {formError && <div className="error">{formError}</div>}
-          <p className="muted" style={{ marginTop: 0 }}>Receiving the full outstanding quantity of every line into:</p>
-          <select style={{ width: '100%' }} value={receivingWh} onChange={(e) => setReceivingWh(e.target.value)}>
-            {warehouses.map((w) => <option key={w.id} value={w.id}>{w.code} — {w.name}</option>)}
-          </select>
+          <p className="muted" style={{ marginTop: 0 }}>Enter the quantity you're receiving today per line — full or partial. Lines left at 0 won't be received.</p>
+          <div className="toolbar" style={{ marginBottom: 8 }}>
+            <button type="button" className="btn small secondary" onClick={() => setReceiptQtys(Object.fromEntries(receiving.lines.map((l) => [l.id, String(l.qty_ordered - l.qty_received)])))}>Fill all outstanding</button>
+            <button type="button" className="btn small secondary" onClick={() => setReceiptQtys(Object.fromEntries(receiving.lines.map((l) => [l.id, '0'])))}>Clear all</button>
+          </div>
+          <div style={{ overflow: 'auto' }}>
+            <table>
+              <thead><tr><th>SKU</th><th>Item</th><th className="num">Ordered</th><th className="num">Received</th><th className="num">Outstanding</th><th className="num">Receiving now</th></tr></thead>
+              <tbody>
+                {receiving.lines.map((l) => {
+                  const outstanding = l.qty_ordered - l.qty_received
+                  return (
+                    <tr key={l.id} style={outstanding <= 0 ? { opacity: 0.45 } : undefined}>
+                      <td><strong>{l.sku}</strong></td>
+                      <td>{l.item_name}</td>
+                      <td className="num">{l.qty_ordered}</td>
+                      <td className="num">{l.qty_received}</td>
+                      <td className="num">{outstanding}</td>
+                      <td className="num">
+                        <input
+                          type="number" step="any" min="0" max={outstanding}
+                          style={{ width: 90 }}
+                          disabled={outstanding <= 0}
+                          value={receiptQtys[l.id] ?? ''}
+                          onChange={(e) => setReceiptQtys({ ...receiptQtys, [l.id]: e.target.value })}
+                        />
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="form-row mt"><label>Receive into warehouse</label>
+            <select style={{ width: '100%' }} value={receivingWh} onChange={(e) => setReceivingWh(e.target.value)}>
+              {warehouses.map((w) => <option key={w.id} value={w.id}>{w.code} — {w.name}</option>)}
+            </select>
+          </div>
         </Modal>
       )}
 

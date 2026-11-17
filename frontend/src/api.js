@@ -68,7 +68,8 @@ export const api = {
   updatePO: (id, body) => request(`/purchase-orders/${id}`, { method: 'PUT', body }),
   emailPO: (id) => request(`/purchase-orders/${id}/email`, { method: 'POST' }),
   createPO: (po) => request('/purchase-orders', { method: 'POST', body: po }),
-  receivePO: (id, warehouseId) => request(`/purchase-orders/${id}/receive`, { method: 'POST', body: { warehouse_id: warehouseId } }),
+  receivePO: (id, warehouseId, receipts) =>
+    request(`/purchase-orders/${id}/receive`, { method: 'POST', body: receipts ? { warehouse_id: warehouseId, receipts } : { warehouse_id: warehouseId } }),
   cancelPO: (id) => request(`/purchase-orders/${id}/cancel`, { method: 'POST' }),
 
   listSOs: () => request('/sales-orders'),
