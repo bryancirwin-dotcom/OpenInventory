@@ -8,6 +8,7 @@ const money = (n) => `$${Number(n || 0).toFixed(2)}`
 export default function Sales({ onNavigate }) {
   const [tab, setTab] = useState('sos')
   const [viewingSO, setViewingSO] = useState(null)
+  const [soFilter, setSoFilter] = useState('open')
   const soSort = useSortable('so_number')
   const customerSort = useSortable('name')
   const soLineSort = useSortable('sku')
@@ -71,6 +72,19 @@ export default function Sales({ onNavigate }) {
 
   const statusBadge = (s) => ({ draft: 'gray', confirmed: 'amber', shipped: 'green', cancelled: 'red' }[s] ?? 'gray')
 
+  // Category counts for the SO filter tabs ("open" = draft + confirmed)
+  const soCounts = {
+    open: sos.filter((s) => s.status === 'draft' || s.status === 'confirmed').length,
+    shipped: sos.filter((s) => s.status === 'shipped').length,
+    cancelled: sos.filter((s) => s.status === 'cancelled').length,
+    all: sos.length,
+  }
+  const filteredSOs = sos.filter((s) => {
+    if (soFilter === 'open') return s.status === 'draft' || s.status === 'confirmed'
+    if (soFilter === 'all') return true
+    return s.status === soFilter
+  })
+
   return (
     <div>
       <h1>Sales</h1>
@@ -86,7 +100,18 @@ export default function Sales({ onNavigate }) {
 
       {tab === 'sos' && (
         <>
-          <div className="toolbar"><button className="btn" onClick={startCreate} disabled={!customers.length || !items.length}>+ New sales order</button></div>
+          <div className="toolbar">
+            <button className="btn" onClick={startCreate} disabled={!customers.length || !items.length}>+ New sales order</button>
+            <div className="filter-group" role="tablist" aria-label="SO category">
+              {[['open', 'Open'], ['shipped', 'Shipped'], ['all', 'All'], ['cancelled', 'Cancelled']].map(([key, label]) => (
+                <button key={key} role="tab" aria-selected={soFilter === key}
+                        className={`chip ${soFilter === key ? 'active' : ''}`}
+                        onClick={() => setSoFilter(key)}>
+                  {label} <span className="chip-count">{soCounts[key]}</span>
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="panel" style={{ padding: 0, overflow: 'auto' }}>
             <table>
               <thead><tr>
@@ -99,7 +124,7 @@ export default function Sales({ onNavigate }) {
                 <th></th>
               </tr></thead>
               <tbody>
-                {soSort.sort(sos).map((so) => (
+                {soSort.sort(filteredSOs).map((so) => (
                   <tr key={so.id}>
                     <td><button className="linklike" onClick={() => api.getSO(so.id).then(setViewingSO).catch((e) => setError(e.message))}>{so.so_number}</button></td>
                     <td>{so.customer_name}</td>
@@ -115,7 +140,7 @@ export default function Sales({ onNavigate }) {
                     </td>
                   </tr>
                 ))}
-                {sos.length === 0 && <tr><td colSpan={7} className="muted" style={{ padding: 20, textAlign: 'center' }}>No sales orders yet.</td></tr>}
+                {filteredSOs.length === 0 && <tr><td colSpan={7} className="muted" style={{ padding: 20, textAlign: 'center' }}>No sales orders in this category.</td></tr>}
               </tbody>
             </table>
           </div>
