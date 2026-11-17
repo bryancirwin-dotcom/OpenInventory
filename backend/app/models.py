@@ -1,6 +1,6 @@
 from datetime import datetime
 from sqlalchemy import (
-    Column, Integer, String, Float, Boolean, DateTime, ForeignKey, UniqueConstraint, Text,
+    Column, Integer, String, Float, Boolean, DateTime, ForeignKey, UniqueConstraint, Text, LargeBinary,
 )
 from sqlalchemy.orm import relationship
 from .database import Base
@@ -20,6 +20,8 @@ class Item(Base):
     unit_price = Column(Float, default=0.0)
     reorder_level = Column(Float, default=0.0)
     is_active = Column(Boolean, default=True)
+    superseded_by = Column(Integer, ForeignKey("items.id"), nullable=True)
+    photo = Column(LargeBinary, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     stock = relationship("StockBalance", back_populates="item", cascade="all, delete-orphan")

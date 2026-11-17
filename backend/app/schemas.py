@@ -15,12 +15,24 @@ class ItemIn(BaseModel):
     unit_price: float = 0.0
     reorder_level: float = 0.0
     is_active: bool = True
+    superseded_by: Optional[int] = None
+
+
+class ItemPatchIn(BaseModel):
+    unit_cost: Optional[float] = None
+    unit_price: Optional[float] = None
+    reorder_level: Optional[float] = None
+    is_active: Optional[bool] = None
+    superseded_by: Optional[int] = None  # -1 clears
 
 
 class ItemOut(ItemIn):
     model_config = ConfigDict(from_attributes=True)
     id: int
     total_qty: float = 0.0
+    superseded_by_sku: Optional[str] = None
+    has_photo: bool = False
+    photo_size: int = 0
 
 
 class WarehouseIn(BaseModel):

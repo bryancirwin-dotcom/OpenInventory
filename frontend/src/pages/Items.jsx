@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 import Modal from '../components/Modal.jsx'
+import InlineNumber from '../components/InlineNumber.jsx'
 import { useSortable, SortTh } from '../components/sortable.jsx'
 
 const emptyItem = {
   sku: '', name: '', description: '', item_type: 'stock', category: '', unit: 'ea',
-  barcode: '', unit_cost: 0, unit_price: 0, reorder_level: 0, is_active: true,
+  barcode: '', unit_cost: 0, unit_price: 0, reorder_level: 0, is_active: true, superseded_by: null,
 }
 
 export default function Items({ onNavigate }) {
@@ -18,6 +19,12 @@ export default function Items({ onNavigate }) {
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
   const sort = useSortable('sku')
+
+  const [allItems, setAllItems] = useState([])
+
+  useEffect(() => {
+    if (editing) api.listItems('', true).then(setAllItems).catch(() => {})
+  }, [editing])
 
   async function refresh() {
     setLoading(true)
@@ -45,6 +52,7 @@ export default function Items({ onNavigate }) {
         unit_cost: Number(editing.unit_cost) || 0,
         unit_price: Number(editing.unit_price) || 0,
         reorder_level: Number(editing.reorder_level) || 0,
+        superseded_by: editing.superseded_by ? Number(editing.superseded_by) : null,
       }
       if (editing.id) await api.updateItem(editing.id, payload)
       else await api.createItem(payload)
@@ -61,6 +69,11 @@ export default function Items({ onNavigate }) {
     if (!confirm(`Deactivate ${item.sku}? (history is preserved)`)) return
     await api.deleteItem(item.id)
     refresh()
+  }
+
+  const saveField = (itemId, field) => async (value) => {
+    await api.patchItem(itemId, { [field]: value })
+    await refresh()
   }
 
   return (
@@ -97,15 +110,18 @@ export default function Items({ onNavigate }) {
           <tbody>
             {sort.sort(items).map((i) => (
               <tr key={i.id} style={i.is_active ? undefined : { opacity: 0.45 }}>
-                <td><button className="linklike" onClick={() => onNavigate?.('partDetail', i.id)}>{i.sku}</button></td>
+                <td>
+                  <button className="linklike" onClick={() => onNavigate?.('partDetail', i.id)}>{i.sku}</button>
+                  {i.superseded_by_sku && <span className="badge amber" style={{ marginLeft: 6 }} title={`Superseded by ${i.superseded_by_sku}`}>→ {i.superseded_by_sku}</span>}
+                </td>
                 <td>{i.name}</td>
                 <td><span className="badge gray">{i.item_type}</span></td>
                 <td>{i.category}</td>
                 <td>{i.unit}</td>
                 <td>{i.barcode}</td>
                 <td className="num">{i.total_qty}</td>
-                <td className="num">${Number(i.unit_cost).toFixed(2)}</td>
-                <td className="num">${Number(i.unit_price).toFixed(2)}</td>
+                <td className="num"><InlineNumber value={i.unit_cost} onSave={saveField(i.id, 'unit_cost')} /></td>
+                <td className="num"><InlineNumber value={i.unit_price} onSave={saveField(i.id, 'unit_price')} /></td>
                 <td className="btn-row" style={{ flexWrap: 'nowrap' }}>
                   <button className="btn small secondary" onClick={() => { setFormError(''); setEditing({ ...i }) }}>Edit</button>
                   {i.is_active && <button className="btn small danger" onClick={() => deactivate(i)}>Off</button>}
@@ -142,6 +158,15 @@ export default function Items({ onNavigate }) {
             <div><label>Unit cost ($)</label><input type="number" step="0.01" min="0" value={editing.unit_cost} onChange={(e) => setEditing({ ...editing, unit_cost: e.target.value })} /></div>
             <div><label>Unit price ($)</label><input type="number" step="0.01" min="0" value={editing.unit_price} onChange={(e) => setEditing({ ...editing, unit_price: e.target.value })} /></div>
             <div><label>Reorder level</label><input type="number" step="1" min="0" value={editing.reorder_level} onChange={(e) => setEditing({ ...editing, reorder_level: e.target.value })} /></div>
+            <div style={{ gridColumn: '1 / -1' }}>
+              <label>Superseded by (optional)</label>
+              <select style={{ width: '100%' }} value={editing.superseded_by ?? ''} onChange={(e) => setEditing({ ...editing, superseded_by: e.target.value ? Number(e.target.value) : null })}>
+                <option value="">— None —</option>
+                {allItems.filter((x) => x.id !== editing.id).map((x) => (
+                  <option key={x.id} value={x.id}>{x.sku} — {x.name}</option>
+                ))}
+              </select>
+            </div>
           </div>
           <div className="form-row"><label>Description</label><textarea rows={2} style={{ width: '100%' }} value={editing.description} onChange={(e) => setEditing({ ...editing, description: e.target.value })} /></div>
         </Modal>

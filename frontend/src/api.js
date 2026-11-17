@@ -28,6 +28,7 @@ export const api = {
   listCategories: () => request('/items/categories'),
   createItem: (item) => request('/items', { method: 'POST', body: item }),
   updateItem: (id, item) => request(`/items/${id}`, { method: 'PUT', body: item }),
+  patchItem: (id, body) => request(`/items/${id}`, { method: 'PATCH', body }),
   deleteItem: (id) => request(`/items/${id}`, { method: 'DELETE' }),
 
   listWarehouses: () => request('/warehouses'),

@@ -25,7 +25,7 @@ export default function PartDetail({ itemId, onNavigate }) {
   )
   if (!data) return <p className="muted">Loading part…</p>
 
-  const { item, stock, bom, where_used, open_pos, open_sos, recent_transactions } = data
+  const { item, stock, bom, where_used, supersedes = [], open_pos, open_sos, recent_transactions } = data
   const go = (id) => onNavigate('partDetail', id)
 
   return (
@@ -38,6 +38,16 @@ export default function PartDetail({ itemId, onNavigate }) {
         </div>
       </div>
 
+      {item.has_photo && (
+        <div className="panel photo-panel">
+          <h2>Photo</h2>
+          <a href={`/api/items/${item.id}/photo?v=${item.photo_size}`} target="_blank" rel="noreferrer" title="Open full size">
+            <img className="part-photo" src={`/api/items/${item.id}/photo?v=${item.photo_size}`} alt={`${item.sku} photo`} />
+          </a>
+          <p className="muted" style={{ marginTop: 8 }}>Tap/click to open at full size.</p>
+        </div>
+      )}
+
       <div className="cards">
         <div className="card"><div className="label">Type</div><div className="value" style={{ fontSize: 18, textTransform: 'capitalize' }}>{item.item_type}</div></div>
         <div className="card"><div className="label">Category</div><div className="value" style={{ fontSize: 18 }}>{item.category || '—'}</div></div>
@@ -49,6 +59,31 @@ export default function PartDetail({ itemId, onNavigate }) {
 
       {item.barcode && <p className="muted">Barcode: <code>{item.barcode}</code></p>}
       {item.description && <p style={{ whiteSpace: 'pre-wrap' }}>{item.description}</p>}
+      {item.superseded_by && (
+        <div className="supersede-banner">
+          <strong>This item was superseded by</strong>{' '}
+          <button className="linklike" onClick={() => onNavigate('partDetail', item.superseded_by)}>
+            {item.superseded_by_sku ?? `item #${item.superseded_by}`}
+          </button>
+          . Consider using the replacement part.
+        </div>
+      )}
+      {supersedes.length > 0 && (
+        <div className="panel">
+          <h2>Supersedes</h2>
+          <table>
+            <thead><tr><th>SKU</th><th>Name</th></tr></thead>
+            <tbody>
+              {supersedes.map((s) => (
+                <tr key={s.id}>
+                  <td><button className="linklike" onClick={() => go(s.id)}>{s.sku}</button></td>
+                  <td>{s.name}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <div className="panel">
         <h2>Stock by warehouse</h2>

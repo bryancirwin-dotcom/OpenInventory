@@ -12,6 +12,7 @@ export default function Purchasing({ onNavigate }) {
   const [viewingPO, setViewingPO] = useState(null)
   const [poEdit, setPoEdit] = useState(null)
   const [emailing, setEmailing] = useState(false)
+  const [showPdf, setShowPdf] = useState(false)
   const poSort = useSortable('po_number')
   const vendorSort = useSortable('name')
   const poLineSort = useSortable('sku')
@@ -42,6 +43,7 @@ export default function Purchasing({ onNavigate }) {
     try {
       const p = await api.getPO(poId)
       setViewingPO(p)
+      setShowPdf(false)
       setPoEdit({ terms: p.terms, required_date: p.required_date, promised_date: p.promised_date, note: p.note })
     } catch (e) { setError(e.message) }
   }
@@ -215,11 +217,16 @@ export default function Purchasing({ onNavigate }) {
 
       {viewingPO && (
         <Modal title={`${viewingPO.po_number} — ${viewingPO.vendor_name}`} onClose={() => setViewingPO(null)}
+          size={showPdf ? 'wide' : 'default'}
           footer={<>
+            <button className="btn secondary" onClick={() => setShowPdf((v) => !v)}>{showPdf ? 'Hide PDF' : 'View PDF'}</button>
             <a className="btn secondary" href={`/api/purchase-orders/${viewingPO.id}/pdf`} target="_blank" rel="noreferrer">Download PDF</a>
             <button className="btn secondary" disabled={emailing} onClick={emailPurchaseOrder}>{emailing ? 'Sending…' : 'Email to vendor'}</button>
             <button className="btn" onClick={() => setViewingPO(null)}>Close</button>
           </>}>
+          {showPdf ? (
+            <iframe src={`/api/purchase-orders/${viewingPO.id}/pdf`} title="Purchase order PDF" className="pdf-frame" />
+          ) : <>
           {formError && <div className="error">{formError}</div>}
           <div className="detail-grid">
             <div><label>Status</label><span className={`badge ${statusBadge(viewingPO.status)}`}>{viewingPO.status}</span></div>
@@ -259,6 +266,7 @@ export default function Purchasing({ onNavigate }) {
               <tr><td colSpan={5} style={{ textAlign: 'right', fontWeight: 700 }}>Total</td><td className="num" style={{ fontWeight: 700 }}>{money(viewingPO.total)}</td></tr>
             </tfoot>
           </table>
+          </>}
         </Modal>
       )}
 
