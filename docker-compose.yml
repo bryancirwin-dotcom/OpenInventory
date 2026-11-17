@@ -6,6 +6,13 @@ services:
     volumes:
       - openinventory-data:/data
     restart: unless-stopped
+    environment:
+      - SMTP_HOST=${SMTP_HOST:-smtp.office365.com}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER:-ap@muddy-river.com}
+      - SMTP_FROM=${SMTP_FROM:-ap@muddy-river.com}
+      - SMTP_FROM_NAME=${SMTP_FROM_NAME:-Muddy River Outdoors}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
 
 volumes:
   openinventory-data:

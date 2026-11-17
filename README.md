@@ -11,7 +11,7 @@ An open-source inventory management system with purchasing, sales, multi-warehou
 | **Items** | SKU catalog with barcode, category, unit of measure, cost/price, reorder level, soft delete; barcode-scanner-friendly search |
 | **Stock** | Per-warehouse balances, low-stock alerts, adjustments/counts (signed qty), inter-warehouse transfers |
 | **Ledger** | Immutable transaction history (receipts, issues, transfers, adjustments, production) with reference numbers |
-| **Purchasing** | Vendors, purchase orders with line-level partial receiving, automatic stock-in and cost update |
+| **Purchasing** | Vendors, purchase orders with line-level partial receiving, automatic stock-in and cost update; **PDF generation with company letterhead and "email PO to vendor" (Microsoft 365 SMTP)** |
 | **Sales** | Customers, sales orders, one-click ship/issue, order totals |
 | **Manufacturing** | Multi-component BOM editor; production orders that consume components and produce the assembly — all-or-nothing with an availability pre-check |
 | **Dashboard & reports** | KPIs, low-stock list, recent transactions, stock valuation report with CSV export |
@@ -45,6 +45,21 @@ Terminal 2: `cd frontend && npm install && npm run dev` → http://localhost:517
 docker compose up --build
 # → http://localhost:8410 (SQLite persisted in the openinventory-data volume)
 ```
+
+### Email for vendor PO emails (optional)
+
+Create `.env` next to `docker-compose.yml` (it is read automatically):
+
+```
+SMTP_HOST=smtp.office365.com
+SMTP_PORT=587
+SMTP_USER=ap@muddy-river.com
+SMTP_PASSWORD=<app password>
+SMTP_FROM=ap@muddy-river.com
+SMTP_FROM_NAME=Muddy River Outdoors
+```
+
+Without `SMTP_PASSWORD`, the "Email to vendor" button returns a clear "not configured" error; PDF download always works.
 
 ## Project layout
 

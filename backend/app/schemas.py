@@ -99,7 +99,17 @@ class POLineIn(BaseModel):
 class POIn(BaseModel):
     vendor_id: int
     note: str = ""
+    terms: str = "Net 30"
+    required_date: str = ""
+    promised_date: str = ""
     lines: List[POLineIn]
+
+
+class POUpdateIn(BaseModel):
+    note: Optional[str] = None
+    terms: Optional[str] = None
+    required_date: Optional[str] = None
+    promised_date: Optional[str] = None
 
 
 class POReceiveIn(BaseModel):
@@ -127,6 +137,9 @@ class POOut(BaseModel):
     vendor_name: Optional[str] = None
     status: str
     note: str
+    terms: str = "Net 30"
+    required_date: str = ""
+    promised_date: str = ""
     created_at: datetime
     lines: List[POLineOut] = []
     total: float = 0.0

@@ -1,8 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 from ..database import get_db
 from .. import models, schemas
 from ..services import apply_stock, next_number
+from ..pdf import generate_po_pdf
+from ..emailer import send_po_email, SMTPNotConfigured
 
 router = APIRouter(prefix="/api/purchase-orders", tags=["purchasing"])
 
@@ -11,7 +14,11 @@ def po_out(po: models.PurchaseOrder) -> schemas.POOut:
     out = schemas.POOut(
         id=po.id, po_number=po.po_number, vendor_id=po.vendor_id,
         vendor_name=po.vendor.name if po.vendor else None,
-        status=po.status, note=po.note, created_at=po.created_at,
+        status=po.status, note=po.note,
+        terms=getattr(po, "terms", "Net 30") or "Net 30",
+        required_date=getattr(po, "required_date", "") or "",
+        promised_date=getattr(po, "promised_date", "") or "",
+        created_at=po.created_at,
         lines=[], total=0.0,
     )
     for line in po.lines:
@@ -53,6 +60,9 @@ def create_po(payload: schemas.POIn, db: Session = Depends(get_db)):
     po = models.PurchaseOrder(
         po_number=next_number(db, models.PurchaseOrder, "po_number", "PO"),
         vendor_id=payload.vendor_id, status="ordered", note=payload.note,
+        terms=payload.terms or "Net 30",
+        required_date=payload.required_date or "",
+        promised_date=payload.promised_date or "",
     )
     db.add(po)
     db.flush()
@@ -116,3 +126,69 @@ def cancel_po(po_id: int, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(po)
     return po_out(po)
+
+
+@router.put("/{po_id}", response_model=schemas.POOut)
+def update_po(po_id: int, payload: schemas.POUpdateIn, db: Session = Depends(get_db)):
+    po = db.query(models.PurchaseOrder).get(po_id)
+    if not po:
+        raise HTTPException(404, "Purchase order not found")
+    if payload.note is not None:
+        po.note = payload.note
+    if payload.terms is not None:
+        po.terms = payload.terms
+    if payload.required_date is not None:
+        po.required_date = payload.required_date
+    if payload.promised_date is not None:
+        po.promised_date = payload.promised_date
+    db.commit()
+    db.refresh(po)
+    return po_out(po)
+
+
+def _po_pdf_lines(po: models.PurchaseOrder):
+    return [
+        {"sku": l.item.sku if l.item else "", "item_name": l.item.name if l.item else "",
+         "qty_ordered": l.qty_ordered, "unit": l.item.unit if l.item else "ea",
+         "unit_cost": l.unit_cost}
+        for l in po.lines
+    ]
+
+
+def _render_po_pdf(po: models.PurchaseOrder) -> bytes:
+    v = po.vendor
+    return generate_po_pdf(
+        po, _po_pdf_lines(po),
+        vendor_name=v.name if v else "",
+        vendor_contact=v.contact if v else None,
+        vendor_email=v.email if v else None,
+        vendor_address=v.address if v else None,
+    )
+
+
+@router.get("/{po_id}/pdf")
+def po_pdf(po_id: int, db: Session = Depends(get_db)):
+    po = db.query(models.PurchaseOrder).get(po_id)
+    if not po:
+        raise HTTPException(404, "Purchase order not found")
+    pdf = _render_po_pdf(po)
+    return Response(content=pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{po.po_number}.pdf"'})
+
+
+@router.post("/{po_id}/email")
+def po_email(po_id: int, db: Session = Depends(get_db)):
+    po = db.query(models.PurchaseOrder).get(po_id)
+    if not po:
+        raise HTTPException(404, "Purchase order not found")
+    v = po.vendor
+    if not v or not (v.email or "").strip():
+        raise HTTPException(400, f"Vendor {v.name if v else ''} has no email address on file")
+    pdf = _render_po_pdf(po)
+    try:
+        send_po_email(v.email.strip(), po.po_number, pdf)
+    except SMTPNotConfigured as exc:
+        raise HTTPException(400, str(exc))
+    except Exception as exc:
+        raise HTTPException(502, f"SMTP send failed: {exc}")
+    return {"ok": True, "sent_to": v.email.strip()}

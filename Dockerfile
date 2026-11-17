@@ -11,6 +11,7 @@ WORKDIR /app
 COPY backend/requirements.txt ./backend/requirements.txt
 RUN pip install --no-cache-dir -r backend/requirements.txt
 COPY backend/ ./backend/
+COPY assets/ ./assets/
 COPY --from=frontend /build/dist ./frontend/dist
 WORKDIR /app/backend
 # SQLite lives on a volume so data survives container replacement

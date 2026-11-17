@@ -4,10 +4,14 @@ import Modal from '../components/Modal.jsx'
 import { useSortable, SortTh } from '../components/sortable.jsx'
 
 const money = (n) => `$${Number(n || 0).toFixed(2)}`
+const TERM_PRESETS = ['Net 30', 'Net 45', 'Net 60', 'Net 90', 'Due on receipt']
+const termOptions = (current) => TERM_PRESETS.includes(current) ? TERM_PRESETS : [...TERM_PRESETS, current]
 
 export default function Purchasing({ onNavigate }) {
   const [tab, setTab] = useState('pos')
   const [viewingPO, setViewingPO] = useState(null)
+  const [poEdit, setPoEdit] = useState(null)
+  const [emailing, setEmailing] = useState(false)
   const poSort = useSortable('po_number')
   const vendorSort = useSortable('name')
   const poLineSort = useSortable('sku')
@@ -33,9 +37,38 @@ export default function Purchasing({ onNavigate }) {
 
   useEffect(() => { refresh() }, [])
 
+  async function openPO(poId) {
+    setFormError('')
+    try {
+      const p = await api.getPO(poId)
+      setViewingPO(p)
+      setPoEdit({ terms: p.terms, required_date: p.required_date, promised_date: p.promised_date, note: p.note })
+    } catch (e) { setError(e.message) }
+  }
+
+  async function savePOEdit() {
+    setFormError('')
+    try {
+      const updated = await api.updatePO(viewingPO.id, poEdit)
+      setViewingPO(updated)
+      setNotice('Purchase order saved.')
+      refresh()
+    } catch (e) { setFormError(e.message) }
+  }
+
+  async function emailPurchaseOrder() {
+    if (!window.confirm(`Email purchase order ${viewingPO.po_number} to ${viewingPO.vendor_name}?`)) return
+    setEmailing(true)
+    setFormError('')
+    try {
+      await api.emailPO(viewingPO.id)
+      setNotice(`Emailed ${viewingPO.po_number} to the vendor.`)
+    } catch (e) { setFormError(e.message) } finally { setEmailing(false) }
+  }
+
   function startCreate() {
     setFormError('')
-    setCreating({ vendor_id: vendors[0]?.id ?? '', note: '', lines: [{ item_id: items[0]?.id ?? '', qty_ordered: 1, unit_cost: items[0]?.unit_cost ?? 0 }] })
+    setCreating({ vendor_id: vendors[0]?.id ?? '', note: '', terms: 'Net 30', required_date: '', promised_date: '', lines: [{ item_id: items[0]?.id ?? '', qty_ordered: 1, unit_cost: items[0]?.unit_cost ?? 0 }] })
   }
 
   async function submitPO() {
@@ -44,6 +77,9 @@ export default function Purchasing({ onNavigate }) {
       await api.createPO({
         vendor_id: Number(creating.vendor_id),
         note: creating.note,
+        terms: creating.terms,
+        required_date: creating.required_date,
+        promised_date: creating.promised_date,
         lines: creating.lines.map((l) => ({ item_id: Number(l.item_id), qty_ordered: Number(l.qty_ordered), unit_cost: Number(l.unit_cost) })),
       })
       setCreating(false)
@@ -101,7 +137,7 @@ export default function Purchasing({ onNavigate }) {
               <tbody>
                 {poSort.sort(pos).map((po) => (
                   <tr key={po.id}>
-                    <td><button className="linklike" onClick={() => api.getPO(po.id).then(setViewingPO).catch((e) => setError(e.message))}>{po.po_number}</button></td>
+                    <td><button className="linklike" onClick={() => openPO(po.id)}>{po.po_number}</button></td>
                     <td>{po.vendor_name}</td>
                     <td>{new Date(po.created_at).toLocaleDateString()}</td>
                     <td><span className={`badge ${statusBadge(po.status)}`}>{po.status}</span></td>
@@ -152,6 +188,15 @@ export default function Purchasing({ onNavigate }) {
               {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
             </select>
           </div>
+          <div className="form-grid">
+            <div><label>Required by</label><input type="date" style={{ width: '100%' }} value={creating.required_date} onChange={(e) => setCreating({ ...creating, required_date: e.target.value })} /></div>
+            <div><label>Promised date</label><input type="date" style={{ width: '100%' }} value={creating.promised_date} onChange={(e) => setCreating({ ...creating, promised_date: e.target.value })} /></div>
+            <div><label>Terms</label>
+              <select style={{ width: '100%' }} value={creating.terms} onChange={(e) => setCreating({ ...creating, terms: e.target.value })}>
+                {TERM_PRESETS.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+            </div>
+          </div>
           <label>Lines</label>
           {creating.lines.map((line, idx) => (
             <div key={idx} className="form-grid" style={{ marginBottom: 6, alignItems: 'end' }}>
@@ -170,12 +215,25 @@ export default function Purchasing({ onNavigate }) {
 
       {viewingPO && (
         <Modal title={`${viewingPO.po_number} — ${viewingPO.vendor_name}`} onClose={() => setViewingPO(null)}
-          footer={<button className="btn secondary" onClick={() => setViewingPO(null)}>Close</button>}>
+          footer={<>
+            <a className="btn secondary" href={`/api/purchase-orders/${viewingPO.id}/pdf`} target="_blank" rel="noreferrer">Download PDF</a>
+            <button className="btn secondary" disabled={emailing} onClick={emailPurchaseOrder}>{emailing ? 'Sending…' : 'Email to vendor'}</button>
+            <button className="btn" onClick={() => setViewingPO(null)}>Close</button>
+          </>}>
+          {formError && <div className="error">{formError}</div>}
           <div className="detail-grid">
             <div><label>Status</label><span className={`badge ${statusBadge(viewingPO.status)}`}>{viewingPO.status}</span></div>
             <div><label>Created</label>{new Date(viewingPO.created_at).toLocaleString()}</div>
+            <div><label>Required by</label><input type="date" style={{ width: '100%' }} value={poEdit?.required_date ?? ''} onChange={(e) => setPoEdit({ ...poEdit, required_date: e.target.value })} /></div>
+            <div><label>Promised date</label><input type="date" style={{ width: '100%' }} value={poEdit?.promised_date ?? ''} onChange={(e) => setPoEdit({ ...poEdit, promised_date: e.target.value })} /></div>
+            <div><label>Terms</label>
+              <select style={{ width: '100%' }} value={poEdit?.terms ?? 'Net 30'} onChange={(e) => setPoEdit({ ...poEdit, terms: e.target.value })}>
+                {termOptions(poEdit?.terms ?? 'Net 30').map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+            </div>
+            <div><label>Note</label><input style={{ width: '100%' }} value={poEdit?.note ?? ''} onChange={(e) => setPoEdit({ ...poEdit, note: e.target.value })} placeholder="Delivery instructions, references…" /></div>
           </div>
-          {viewingPO.note && <p className="muted">{viewingPO.note}</p>}
+          <button className="btn small secondary" onClick={savePOEdit}>Save details</button>
           <table className="mt">
             <thead><tr>
               <SortTh label="SKU" col="sku" sort={poLineSort} />
