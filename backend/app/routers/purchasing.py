@@ -163,6 +163,7 @@ def _render_po_pdf(po: models.PurchaseOrder) -> bytes:
         vendor_contact=v.contact if v else None,
         vendor_email=v.email if v else None,
         vendor_address=v.address if v else None,
+        vendor_phone=getattr(v, "phone", None) if v else None,
     )
 
 

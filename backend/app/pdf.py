@@ -43,7 +43,7 @@ def _esc(s):
 
 
 def generate_po_pdf(po, lines, vendor_name, vendor_contact=None, vendor_email=None,
-                    vendor_address=None) -> bytes:
+                    vendor_address=None, vendor_phone=None) -> bytes:
     base, h_title, h_meta, h_label, h_body, f_note, h_th = _styles()
     buf = BytesIO()
     doc = SimpleDocTemplate(
@@ -101,13 +101,16 @@ def generate_po_pdf(po, lines, vendor_name, vendor_contact=None, vendor_email=No
             ("LINEBELOW", (0, 0), (-1, -2), 0.5, colors.HexColor("#E5E7EB")),
         ]),
     )
+    title_cell = [
+        Paragraph("PURCHASE ORDER", h_title),
+        Paragraph("No.&nbsp;" + _esc(po.po_number),
+                  ParagraphStyle("ponum", fontName="Helvetica-Bold", fontSize=17, textColor=DARK, leading=20, spaceBefore=2)),
+    ]
     title_row = Table(
-        [[Paragraph("PURCHASE ORDER", h_title), right_meta],
-         [Paragraph(f"No. <b>{_esc(po.po_number)}</b>", h_meta), ""]],
+        [[title_cell, right_meta]],
         colWidths=[3.4 * inch, 3.3 * inch],
         style=TableStyle([
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("SPAN", (0, 0), (0, 1)),
             ("LEFTPADDING", (0, 0), (-1, -1), 0),
             ("RIGHTPADDING", (0, 0), (-1, -1), 0),
         ]),
@@ -119,12 +122,14 @@ def generate_po_pdf(po, lines, vendor_name, vendor_contact=None, vendor_email=No
     vendor_lines = [Paragraph("VENDOR", h_label), Paragraph(f"<b>{_esc(vendor_name)}</b>", base)]
     if vendor_contact:
         vendor_lines.append(Paragraph(_esc(vendor_contact), base))
-    if vendor_email:
-        vendor_lines.append(Paragraph(_esc(vendor_email), base))
     if vendor_address:
-        for l in str(vendor_address).splitlines():
+        for l in str(vendor_address).replace("\r\n", "\n").split("\n"):
             if l.strip():
                 vendor_lines.append(Paragraph(_esc(l), base))
+    if vendor_phone:
+        vendor_lines.append(Paragraph(_esc(vendor_phone), base))
+    if vendor_email:
+        vendor_lines.append(Paragraph(_esc(vendor_email), base))
 
     company_lines = [Paragraph("SHIP TO / BILL TO", h_label),
                      Paragraph(f"<b>{_esc(COMPANY['name'])}</b>", base)]
