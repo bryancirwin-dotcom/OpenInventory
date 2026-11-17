@@ -22,6 +22,7 @@ COMPANY = {
     "name": "Muddy River Outdoors",
     "address_lines": ["201 North Pleasant Street", "Edinburgh, IN 46124"],
     "email": "ap@muddy-river.com",
+    "contact": "ap@muddy-river.com",
 }
 
 
@@ -71,7 +72,7 @@ def generate_po_pdf(po, lines, vendor_name, vendor_contact=None, vendor_email=No
     company_block = [
         Paragraph(_esc(COMPANY["name"].upper()), h_label),
         Paragraph("<br/>".join(_esc(l) for l in COMPANY["address_lines"]), base),
-        Paragraph(_esc(COMPANY["email"]), base),
+        Paragraph(f"Contact: {_esc(COMPANY['contact'])}", base),
     ]
     header_cells.append(company_block)
     flow.append(Table([header_cells], colWidths=[3.4 * inch, 3.3 * inch],
@@ -129,7 +130,7 @@ def generate_po_pdf(po, lines, vendor_name, vendor_contact=None, vendor_email=No
                      Paragraph(f"<b>{_esc(COMPANY['name'])}</b>", base)]
     for l in COMPANY["address_lines"]:
         company_lines.append(Paragraph(_esc(l), base))
-    company_lines.append(Paragraph(_esc(COMPANY["email"]), base))
+    company_lines.append(Paragraph(f"Contact: {_esc(COMPANY['contact'])}", base))
 
     flow.append(Table(
         [[vendor_lines, company_lines]],
