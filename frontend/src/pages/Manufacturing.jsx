@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 import Modal from '../components/Modal.jsx'
 
-export default function Manufacturing() {
+export default function Manufacturing({ onNavigate }) {
   const [tab, setTab] = useState('bom')
   const [boms, setBoms] = useState([])
   const [items, setItems] = useState([])
@@ -87,7 +87,7 @@ export default function Manufacturing() {
               <tbody>
                 {boms.map((b) => (
                   <tr key={b.assembly_id}>
-                    <td><strong>{b.sku}</strong></td>
+                    <td><button className="linklike" onClick={() => onNavigate?.('partDetail', b.assembly_id)}>{b.sku}</button></td>
                     <td>{b.name}</td>
                     <td className="num">{b.components}</td>
                     <td><button className="btn small secondary" onClick={() => openBomEditor(b.assembly_id)}>Edit BOM</button></td>

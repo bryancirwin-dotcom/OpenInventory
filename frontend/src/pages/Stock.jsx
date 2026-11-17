@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 import Modal from '../components/Modal.jsx'
 
-export default function Stock() {
+export default function Stock({ onNavigate }) {
   const [warehouses, setWarehouses] = useState([])
   const [items, setItems] = useState([])
   const [warehouseId, setWarehouseId] = useState('')
@@ -88,7 +88,7 @@ export default function Stock() {
           <tbody>
             {rows.map((r) => (
               <tr key={`${r.item_id}-${r.warehouse_id}`} className={r.low ? 'low' : ''}>
-                <td><strong>{r.sku}</strong></td>
+                <td><button className="linklike" onClick={() => onNavigate?.('partDetail', r.item_id)}>{r.sku}</button></td>
                 <td>{r.name}</td>
                 <td>{r.warehouse_code}</td>
                 <td className="num">{r.qty}</td>

@@ -7,7 +7,7 @@ const emptyItem = {
   barcode: '', unit_cost: 0, unit_price: 0, reorder_level: 0, is_active: true,
 }
 
-export default function Items() {
+export default function Items({ onNavigate }) {
   const [items, setItems] = useState([])
   const [search, setSearch] = useState('')
   const [includeInactive, setIncludeInactive] = useState(false)
@@ -84,7 +84,7 @@ export default function Items() {
           <tbody>
             {items.map((i) => (
               <tr key={i.id} style={i.is_active ? undefined : { opacity: 0.45 }}>
-                <td><strong>{i.sku}</strong></td>
+                <td><button className="linklike" onClick={() => onNavigate?.('partDetail', i.id)}>{i.sku}</button></td>
                 <td>{i.name}</td>
                 <td><span className="badge gray">{i.item_type}</span></td>
                 <td>{i.category}</td>

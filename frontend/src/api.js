@@ -24,6 +24,7 @@ export const api = {
 
   listItems: (search = '', includeInactive = false) =>
     request(`/items?search=${encodeURIComponent(search)}&include_inactive=${includeInactive}`),
+  itemDetail: (id) => request(`/items/${id}/detail`),
   listCategories: () => request('/items/categories'),
   createItem: (item) => request('/items', { method: 'POST', body: item }),
   updateItem: (id, item) => request(`/items/${id}`, { method: 'PUT', body: item }),
@@ -49,11 +50,13 @@ export const api = {
   createCustomer: (c) => request('/customers', { method: 'POST', body: c }),
 
   listPOs: () => request('/purchase-orders'),
+  getPO: (id) => request(`/purchase-orders/${id}`),
   createPO: (po) => request('/purchase-orders', { method: 'POST', body: po }),
   receivePO: (id, warehouseId) => request(`/purchase-orders/${id}/receive`, { method: 'POST', body: { warehouse_id: warehouseId } }),
   cancelPO: (id) => request(`/purchase-orders/${id}/cancel`, { method: 'POST' }),
 
   listSOs: () => request('/sales-orders'),
+  getSO: (id) => request(`/sales-orders/${id}`),
   createSO: (so) => request('/sales-orders', { method: 'POST', body: so }),
   shipSO: (id, warehouseId) => request(`/sales-orders/${id}/ship`, { method: 'POST', body: { warehouse_id: warehouseId } }),
   cancelSO: (id) => request(`/sales-orders/${id}/cancel`, { method: 'POST' }),

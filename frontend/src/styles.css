@@ -153,3 +153,54 @@ label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 3px
 .notice { background: #e6f4ec; color: var(--green); border: 1px solid #bfe5cf; padding: 8px 10px; border-radius: 6px; font-size: 13px; margin: 10px 0; }
 .muted { color: var(--muted); }
 .mt { margin-top: 12px; }
+
+/* ---------- Drill-down detail ---------- */
+.linklike {
+  background: none; border: none; padding: 0; cursor: pointer;
+  color: var(--accent-dark); font-weight: 600; font-size: inherit;
+  text-decoration: underline; text-underline-offset: 2px;
+}
+.linklike:hover { color: var(--accent); }
+
+.detail-header {
+  display: flex; gap: 14px; align-items: flex-start; margin-bottom: 16px; flex-wrap: wrap;
+}
+.detail-header h1 { margin-bottom: 2px; }
+.detail-title { display: flex; flex-direction: column; }
+
+.detail-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 6px;
+}
+.detail-grid label { margin-bottom: 4px; }
+
+/* ---------- Mobile / small screens ---------- */
+@media (max-width: 900px) {
+  .layout { flex-direction: column; }
+  .sidebar {
+    width: 100%; flex-direction: row; align-items: center;
+    padding: 8px 10px; gap: 10px; overflow-x: auto;
+    position: sticky; top: 0; z-index: 50;
+  }
+  .brand { padding: 0 8px 0 0; border-bottom: none; border-right: 1px solid var(--navy-light); font-size: 16px; white-space: nowrap; }
+  .brand small { display: none; }
+  .sidebar footer { display: none; }
+  .nav { flex-direction: row; padding-top: 0; gap: 2px; }
+  .nav button { border-left: none; border-bottom: 3px solid transparent; padding: 8px 10px; white-space: nowrap; }
+  .nav button.active { border-left-color: transparent; border-bottom-color: var(--accent); }
+  .content { padding: 12px; max-width: 100%; }
+  .cards { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .card { padding: 10px 12px; }
+  .card .value { font-size: 19px; }
+  .panel { padding: 10px; overflow-x: auto; }
+  .panel table, .content > div > table { font-size: 12px; }
+  th, td { padding: 5px 6px; }
+  h1 { font-size: 19px; }
+  .toolbar { gap: 6px; }
+  .toolbar input[type="search"], .toolbar input[type="text"] { min-width: 120px; }
+  .modal { width: 96vw; padding: 14px; }
+  .detail-header h1 { font-size: 18px; word-break: break-all; }
+}
+@media (max-width: 480px) {
+  .cards { grid-template-columns: 1fr 1fr; }
+  .card .label { font-size: 10px; }
+}

@@ -36,7 +36,7 @@ export default function Dashboard({ onNavigate }) {
             <thead><tr><th>SKU</th><th>Name</th><th className="num">On hand</th><th className="num">Reorder level</th></tr></thead>
             <tbody>
               {data.low_stock.map((i) => (
-                <tr key={i.id} className="low"><td>{i.sku}</td><td>{i.name}</td><td className="num">{i.total_qty}</td><td className="num">{i.reorder_level}</td></tr>
+                <tr key={i.id} className="low"><td><button className="linklike" onClick={() => onNavigate?.('partDetail', i.id)}>{i.sku}</button></td><td>{i.name}</td><td className="num">{i.total_qty}</td><td className="num">{i.reorder_level}</td></tr>
               ))}
             </tbody>
           </table>

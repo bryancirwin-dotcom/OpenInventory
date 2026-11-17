@@ -3,7 +3,7 @@ import { api } from '../api.js'
 
 const TYPES = ['', 'receipt', 'issue', 'adjust', 'transfer_in', 'transfer_out', 'production_consume', 'production']
 
-export default function Transactions() {
+export default function Transactions({ onNavigate }) {
   const [rows, setRows] = useState([])
   const [warehouses, setWarehouses] = useState([])
   const [txnType, setTxnType] = useState('')
@@ -46,7 +46,7 @@ export default function Transactions() {
                 <td className="muted">{t.id}</td>
                 <td>{t.created_at ? new Date(t.created_at).toLocaleString() : ''}</td>
                 <td><span className="badge gray">{t.type}</span></td>
-                <td>{t.sku}</td>
+                <td><button className="linklike" onClick={() => onNavigate?.('partDetail', t.item_id)}>{t.sku}</button></td>
                 <td>{t.item_name}</td>
                 <td>{t.warehouse_code}</td>
                 <td className="num" style={{ color: t.qty >= 0 ? 'var(--green)' : 'var(--red)' }}>{t.qty > 0 ? `+${t.qty}` : t.qty}</td>

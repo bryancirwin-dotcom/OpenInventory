@@ -4,8 +4,9 @@ import Modal from '../components/Modal.jsx'
 
 const money = (n) => `$${Number(n || 0).toFixed(2)}`
 
-export default function Sales() {
+export default function Sales({ onNavigate }) {
   const [tab, setTab] = useState('sos')
+  const [viewingSO, setViewingSO] = useState(null)
   const [sos, setSos] = useState([])
   const [customers, setCustomers] = useState([])
   const [items, setItems] = useState([])
@@ -88,7 +89,7 @@ export default function Sales() {
               <tbody>
                 {sos.map((so) => (
                   <tr key={so.id}>
-                    <td><strong>{so.so_number}</strong></td>
+                    <td><button className="linklike" onClick={() => api.getSO(so.id).then(setViewingSO).catch((e) => setError(e.message))}>{so.so_number}</button></td>
                     <td>{so.customer_name}</td>
                     <td>{new Date(so.created_at).toLocaleDateString()}</td>
                     <td><span className={`badge ${statusBadge(so.status)}`}>{so.status}</span></td>
@@ -147,6 +148,35 @@ export default function Sales() {
           ))}
           <button className="btn small secondary" onClick={() => setCreating({ ...creating, lines: [...creating.lines, { item_id: items[0]?.id ?? '', qty_ordered: 1, unit_price: 0 }] })}>+ Add line</button>
           <div className="form-row mt"><label>Note</label><input style={{ width: '100%' }} value={creating.note} onChange={(e) => setCreating({ ...creating, note: e.target.value })} /></div>
+        </Modal>
+      )}
+
+      {viewingSO && (
+        <Modal title={`${viewingSO.so_number} — ${viewingSO.customer_name}`} onClose={() => setViewingSO(null)}
+          footer={<button className="btn secondary" onClick={() => setViewingSO(null)}>Close</button>}>
+          <div className="detail-grid">
+            <div><label>Status</label><span className={`badge ${statusBadge(viewingSO.status)}`}>{viewingSO.status}</span></div>
+            <div><label>Created</label>{new Date(viewingSO.created_at).toLocaleString()}</div>
+          </div>
+          {viewingSO.note && <p className="muted">{viewingSO.note}</p>}
+          <table className="mt">
+            <thead><tr><th>SKU</th><th>Item</th><th className="num">Qty</th><th className="num">Shipped</th><th className="num">Unit price</th><th className="num">Amount</th></tr></thead>
+            <tbody>
+              {viewingSO.lines.map((l) => (
+                <tr key={l.id}>
+                  <td><button className="linklike" onClick={() => { setViewingSO(null); onNavigate?.('partDetail', l.item_id) }}>{l.sku}</button></td>
+                  <td>{l.item_name}</td>
+                  <td className="num">{l.qty_ordered}</td>
+                  <td className="num">{l.qty_shipped}</td>
+                  <td className="num">{money(l.unit_price)}</td>
+                  <td className="num">{money(l.qty_ordered * l.unit_price)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr><td colSpan={5} style={{ textAlign: 'right', fontWeight: 700 }}>Total</td><td className="num" style={{ fontWeight: 700 }}>{money(viewingSO.total)}</td></tr>
+            </tfoot>
+          </table>
         </Modal>
       )}
 
