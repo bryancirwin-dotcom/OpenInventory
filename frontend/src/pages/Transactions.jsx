@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
+import { useSortable, SortTh } from '../components/sortable.jsx'
 
 const TYPES = ['', 'receipt', 'issue', 'adjust', 'transfer_in', 'transfer_out', 'production_consume', 'production']
 
@@ -9,6 +10,7 @@ export default function Transactions({ onNavigate }) {
   const [txnType, setTxnType] = useState('')
   const [warehouseId, setWarehouseId] = useState('')
   const [error, setError] = useState('')
+  const sort = useSortable('created_at', 'desc')
 
   useEffect(() => {
     api.listWarehouses().then(setWarehouses).catch(() => {})
@@ -39,9 +41,19 @@ export default function Transactions({ onNavigate }) {
 
       <div className="panel" style={{ padding: 0, overflow: 'auto' }}>
         <table>
-          <thead><tr><th>#</th><th>When</th><th>Type</th><th>SKU</th><th>Item</th><th>WH</th><th className="num">Qty</th><th>Reference</th><th>Note</th></tr></thead>
+          <thead><tr>
+            <SortTh label="#" col="id" sort={sort} />
+            <SortTh label="When" col="created_at" sort={sort} />
+            <SortTh label="Type" col="type" sort={sort} />
+            <SortTh label="SKU" col="sku" sort={sort} />
+            <SortTh label="Item" col="item_name" sort={sort} />
+            <SortTh label="WH" col="warehouse_code" sort={sort} />
+            <SortTh label="Qty" col="qty" sort={sort} align="right" />
+            <SortTh label="Reference" col="reference" sort={sort} />
+            <th>Note</th>
+          </tr></thead>
           <tbody>
-            {rows.map((t) => (
+            {sort.sort(rows).map((t) => (
               <tr key={t.id}>
                 <td className="muted">{t.id}</td>
                 <td>{t.created_at ? new Date(t.created_at).toLocaleString() : ''}</td>

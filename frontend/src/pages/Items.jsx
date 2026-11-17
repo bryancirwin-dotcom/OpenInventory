@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 import Modal from '../components/Modal.jsx'
+import { useSortable, SortTh } from '../components/sortable.jsx'
 
 const emptyItem = {
   sku: '', name: '', description: '', item_type: 'stock', category: '', unit: 'ea',
@@ -16,6 +17,7 @@ export default function Items({ onNavigate }) {
   const [editing, setEditing] = useState(null) // item being edited, or emptyItem for new
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
+  const sort = useSortable('sku')
 
   async function refresh() {
     setLoading(true)
@@ -79,10 +81,21 @@ export default function Items({ onNavigate }) {
       <div className="panel" style={{ padding: 0, overflow: 'auto' }}>
         <table>
           <thead>
-            <tr><th>SKU</th><th>Name</th><th>Type</th><th>Category</th><th>Unit</th><th>Barcode</th><th className="num">On hand</th><th className="num">Cost</th><th className="num">Price</th><th></th></tr>
+            <tr>
+              <SortTh label="SKU" col="sku" sort={sort} />
+              <SortTh label="Name" col="name" sort={sort} />
+              <SortTh label="Type" col="item_type" sort={sort} />
+              <SortTh label="Category" col="category" sort={sort} />
+              <SortTh label="Unit" col="unit" sort={sort} />
+              <SortTh label="Barcode" col="barcode" sort={sort} />
+              <SortTh label="On hand" col="total_qty" sort={sort} align="right" />
+              <SortTh label="Cost" col="unit_cost" sort={sort} align="right" />
+              <SortTh label="Price" col="unit_price" sort={sort} align="right" />
+              <th></th>
+            </tr>
           </thead>
           <tbody>
-            {items.map((i) => (
+            {sort.sort(items).map((i) => (
               <tr key={i.id} style={i.is_active ? undefined : { opacity: 0.45 }}>
                 <td><button className="linklike" onClick={() => onNavigate?.('partDetail', i.id)}>{i.sku}</button></td>
                 <td>{i.name}</td>

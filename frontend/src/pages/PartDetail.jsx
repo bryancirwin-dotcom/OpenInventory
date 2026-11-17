@@ -1,11 +1,18 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
+import { useSortable, SortTh } from '../components/sortable.jsx'
 
 const money = (n) => `$${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 export default function PartDetail({ itemId, onNavigate }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
+  const stockSort = useSortable('warehouse_code')
+  const bomSort = useSortable('sku')
+  const whereUsedSort = useSortable('sku')
+  const poSort = useSortable('po_number')
+  const soSort = useSortable('so_number')
+  const txnSort = useSortable('created_at', 'desc')
 
   useEffect(() => {
     setData(null)
@@ -47,8 +54,11 @@ export default function PartDetail({ itemId, onNavigate }) {
         <h2>Stock by warehouse</h2>
         {stock.length === 0 ? <p className="muted">No stock on hand anywhere.</p> : (
           <table>
-            <thead><tr><th>Warehouse</th><th className="num">Qty</th></tr></thead>
-            <tbody>{stock.map((s) => <tr key={s.warehouse_id}><td>{s.warehouse_code} — {s.warehouse_name}</td><td className="num">{s.qty}</td></tr>)}</tbody>
+            <thead><tr>
+              <SortTh label="Warehouse" col="warehouse_code" sort={stockSort} />
+              <SortTh label="Qty" col="qty" sort={stockSort} align="right" />
+            </tr></thead>
+            <tbody>{stockSort.sort(stock).map((s) => <tr key={s.warehouse_id}><td>{s.warehouse_code} — {s.warehouse_name}</td><td className="num">{s.qty}</td></tr>)}</tbody>
           </table>
         )}
       </div>
@@ -57,9 +67,13 @@ export default function PartDetail({ itemId, onNavigate }) {
         <div className="panel">
           <h2>Components (BOM)</h2>
           <table>
-            <thead><tr><th>SKU</th><th>Component</th><th className="num">Qty per assembly</th></tr></thead>
+            <thead><tr>
+              <SortTh label="SKU" col="sku" sort={bomSort} />
+              <SortTh label="Component" col="name" sort={bomSort} />
+              <SortTh label="Qty per assembly" col="qty" sort={bomSort} align="right" />
+            </tr></thead>
             <tbody>
-              {bom.map((l) => (
+              {bomSort.sort(bom).map((l) => (
                 <tr key={l.component_id}>
                   <td><button className="linklike" onClick={() => go(l.component_id)}>{l.sku}</button></td>
                   <td>{l.name}</td>
@@ -75,9 +89,13 @@ export default function PartDetail({ itemId, onNavigate }) {
         <div className="panel">
           <h2>Where used (parent assemblies)</h2>
           <table>
-            <thead><tr><th>SKU</th><th>Assembly</th><th className="num">Qty per assembly</th></tr></thead>
+            <thead><tr>
+              <SortTh label="SKU" col="sku" sort={whereUsedSort} />
+              <SortTh label="Assembly" col="name" sort={whereUsedSort} />
+              <SortTh label="Qty per assembly" col="qty" sort={whereUsedSort} align="right" />
+            </tr></thead>
             <tbody>
-              {where_used.map((l) => (
+              {whereUsedSort.sort(where_used).map((l) => (
                 <tr key={l.assembly_id}>
                   <td><button className="linklike" onClick={() => go(l.assembly_id)}>{l.sku}</button></td>
                   <td>{l.name}</td>
@@ -93,9 +111,16 @@ export default function PartDetail({ itemId, onNavigate }) {
         <div className="panel">
           <h2>Open purchase orders</h2>
           <table>
-            <thead><tr><th>PO #</th><th>Vendor</th><th>Status</th><th className="num">Ordered</th><th className="num">Received</th><th className="num">Unit cost</th></tr></thead>
+            <thead><tr>
+              <SortTh label="PO #" col="po_number" sort={poSort} />
+              <SortTh label="Vendor" col="vendor_name" sort={poSort} />
+              <SortTh label="Status" col="status" sort={poSort} />
+              <SortTh label="Ordered" col="qty_ordered" sort={poSort} align="right" />
+              <SortTh label="Received" col="qty_received" sort={poSort} align="right" />
+              <SortTh label="Unit cost" col="unit_cost" sort={poSort} align="right" />
+            </tr></thead>
             <tbody>
-              {open_pos.map((l, i) => (
+              {poSort.sort(open_pos).map((l, i) => (
                 <tr key={i}><td><strong>{l.po_number}</strong></td><td>{l.vendor_name}</td><td><span className="badge amber">{l.status}</span></td>
                   <td className="num">{l.qty_ordered}</td><td className="num">{l.qty_received}</td><td className="num">{money(l.unit_cost)}</td></tr>
               ))}
@@ -108,9 +133,16 @@ export default function PartDetail({ itemId, onNavigate }) {
         <div className="panel">
           <h2>Open sales orders</h2>
           <table>
-            <thead><tr><th>SO #</th><th>Customer</th><th>Status</th><th className="num">Ordered</th><th className="num">Shipped</th><th className="num">Unit price</th></tr></thead>
+            <thead><tr>
+              <SortTh label="SO #" col="so_number" sort={soSort} />
+              <SortTh label="Customer" col="customer_name" sort={soSort} />
+              <SortTh label="Status" col="status" sort={soSort} />
+              <SortTh label="Ordered" col="qty_ordered" sort={soSort} align="right" />
+              <SortTh label="Shipped" col="qty_shipped" sort={soSort} align="right" />
+              <SortTh label="Unit price" col="unit_price" sort={soSort} align="right" />
+            </tr></thead>
             <tbody>
-              {open_sos.map((l, i) => (
+              {soSort.sort(open_sos).map((l, i) => (
                 <tr key={i}><td><strong>{l.so_number}</strong></td><td>{l.customer_name}</td><td><span className="badge amber">{l.status}</span></td>
                   <td className="num">{l.qty_ordered}</td><td className="num">{l.qty_shipped}</td><td className="num">{money(l.unit_price)}</td></tr>
               ))}
@@ -123,9 +155,15 @@ export default function PartDetail({ itemId, onNavigate }) {
         <h2>Recent transactions</h2>
         {recent_transactions.length === 0 ? <p className="muted">No transactions yet.</p> : (
           <table>
-            <thead><tr><th>When</th><th>Type</th><th>WH</th><th className="num">Qty</th><th>Reference</th></tr></thead>
+            <thead><tr>
+              <SortTh label="When" col="created_at" sort={txnSort} />
+              <SortTh label="Type" col="type" sort={txnSort} />
+              <SortTh label="WH" col="warehouse_code" sort={txnSort} />
+              <SortTh label="Qty" col="qty" sort={txnSort} align="right" />
+              <SortTh label="Reference" col="reference" sort={txnSort} />
+            </tr></thead>
             <tbody>
-              {recent_transactions.map((t) => (
+              {txnSort.sort(recent_transactions).map((t) => (
                 <tr key={t.id}><td>{t.created_at ? new Date(t.created_at).toLocaleString() : ''}</td><td><span className="badge gray">{t.type}</span></td>
                   <td>{t.warehouse_code}</td><td className="num">{t.qty > 0 ? `+${t.qty}` : t.qty}</td><td>{t.reference}</td></tr>
               ))}

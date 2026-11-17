@@ -154,6 +154,18 @@ label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 3px
 .muted { color: var(--muted); }
 .mt { margin-top: 12px; }
 
+/* ---------- Sortable table headers ---------- */
+.sortable-th { user-select: none; }
+.sort-btn {
+  background: none; border: none; padding: 0; cursor: pointer;
+  font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit;
+  display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700;
+  text-transform: uppercase; color: var(--muted);
+}
+.sort-btn:hover { color: var(--accent-dark); }
+.sort-arrow { font-size: 9px; opacity: 0.45; }
+.sort-arrow.active { opacity: 1; color: var(--accent); }
+
 /* ---------- Drill-down detail ---------- */
 .linklike {
   background: none; border: none; padding: 0; cursor: pointer;

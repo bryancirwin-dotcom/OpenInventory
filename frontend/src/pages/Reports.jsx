@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
+import { useSortable, SortTh } from '../components/sortable.jsx'
 
 const money = (n) => `$${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 export default function Reports() {
   const [report, setReport] = useState(null)
   const [error, setError] = useState('')
+  const sort = useSortable('sku')
 
   useEffect(() => {
     api.valuation().then(setReport).catch((e) => setError(e.message))
@@ -14,7 +16,7 @@ export default function Reports() {
   function downloadCsv() {
     if (!report) return
     const header = 'SKU,Name,Qty,Unit Cost,Value\n'
-    const body = report.lines.map((l) => [l.sku, `"${String(l.name).replaceAll('"', '""')}"`, l.qty, l.unit_cost, l.value].join(',')).join('\n')
+    const body = sort.sort(report.lines).map((l) => [l.sku, `"${String(l.name).replaceAll('"', '""')}"`, l.qty, l.unit_cost, l.value].join(',')).join('\n')
     const blob = new Blob([header + body], { type: 'text/csv' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -38,9 +40,15 @@ export default function Reports() {
       {!report ? <p className="muted">Loading…</p> : (
         <div className="panel" style={{ padding: 0, overflow: 'auto' }}>
           <table>
-            <thead><tr><th>SKU</th><th>Name</th><th className="num">Qty</th><th className="num">Unit cost</th><th className="num">Value</th></tr></thead>
+            <thead><tr>
+              <SortTh label="SKU" col="sku" sort={sort} />
+              <SortTh label="Name" col="name" sort={sort} />
+              <SortTh label="Qty" col="qty" sort={sort} align="right" />
+              <SortTh label="Unit cost" col="unit_cost" sort={sort} align="right" />
+              <SortTh label="Value" col="value" sort={sort} align="right" />
+            </tr></thead>
             <tbody>
-              {report.lines.map((l) => (
+              {sort.sort(report.lines).map((l) => (
                 <tr key={l.sku}><td><strong>{l.sku}</strong></td><td>{l.name}</td><td className="num">{l.qty}</td><td className="num">{money(l.unit_cost)}</td><td className="num">{money(l.value)}</td></tr>
               ))}
             </tbody>

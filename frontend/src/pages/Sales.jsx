@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 import Modal from '../components/Modal.jsx'
+import { useSortable, SortTh } from '../components/sortable.jsx'
 
 const money = (n) => `$${Number(n || 0).toFixed(2)}`
 
 export default function Sales({ onNavigate }) {
   const [tab, setTab] = useState('sos')
   const [viewingSO, setViewingSO] = useState(null)
+  const soSort = useSortable('so_number')
+  const customerSort = useSortable('name')
+  const soLineSort = useSortable('sku')
   const [sos, setSos] = useState([])
   const [customers, setCustomers] = useState([])
   const [items, setItems] = useState([])
@@ -85,9 +89,17 @@ export default function Sales({ onNavigate }) {
           <div className="toolbar"><button className="btn" onClick={startCreate} disabled={!customers.length || !items.length}>+ New sales order</button></div>
           <div className="panel" style={{ padding: 0, overflow: 'auto' }}>
             <table>
-              <thead><tr><th>SO #</th><th>Customer</th><th>Created</th><th>Status</th><th>Lines</th><th className="num">Total</th><th></th></tr></thead>
+              <thead><tr>
+                <SortTh label="SO #" col="so_number" sort={soSort} />
+                <SortTh label="Customer" col="customer_name" sort={soSort} />
+                <SortTh label="Created" col="created_at" sort={soSort} />
+                <SortTh label="Status" col="status" sort={soSort} />
+                <th>Lines</th>
+                <SortTh label="Total" col="total" sort={soSort} align="right" />
+                <th></th>
+              </tr></thead>
               <tbody>
-                {sos.map((so) => (
+                {soSort.sort(sos).map((so) => (
                   <tr key={so.id}>
                     <td><button className="linklike" onClick={() => api.getSO(so.id).then(setViewingSO).catch((e) => setError(e.message))}>{so.so_number}</button></td>
                     <td>{so.customer_name}</td>
@@ -115,9 +127,14 @@ export default function Sales({ onNavigate }) {
           <div className="toolbar"><button className="btn" onClick={() => { setFormError(''); setNewCustomer({ name: '', contact: '', email: '', phone: '', address: '' }) }}>+ New customer</button></div>
           <div className="panel" style={{ padding: 0, overflow: 'auto' }}>
             <table>
-              <thead><tr><th>Name</th><th>Contact</th><th>Email</th><th>Phone</th></tr></thead>
+              <thead><tr>
+                <SortTh label="Name" col="name" sort={customerSort} />
+                <SortTh label="Contact" col="contact" sort={customerSort} />
+                <SortTh label="Email" col="email" sort={customerSort} />
+                <SortTh label="Phone" col="phone" sort={customerSort} />
+              </tr></thead>
               <tbody>
-                {customers.map((c) => <tr key={c.id}><td><strong>{c.name}</strong></td><td>{c.contact}</td><td>{c.email}</td><td>{c.phone}</td></tr>)}
+                {customerSort.sort(customers).map((c) => <tr key={c.id}><td><strong>{c.name}</strong></td><td>{c.contact}</td><td>{c.email}</td><td>{c.phone}</td></tr>)}
                 {customers.length === 0 && <tr><td colSpan={4} className="muted" style={{ padding: 20, textAlign: 'center' }}>No customers yet.</td></tr>}
               </tbody>
             </table>
@@ -160,9 +177,16 @@ export default function Sales({ onNavigate }) {
           </div>
           {viewingSO.note && <p className="muted">{viewingSO.note}</p>}
           <table className="mt">
-            <thead><tr><th>SKU</th><th>Item</th><th className="num">Qty</th><th className="num">Shipped</th><th className="num">Unit price</th><th className="num">Amount</th></tr></thead>
+            <thead><tr>
+              <SortTh label="SKU" col="sku" sort={soLineSort} />
+              <SortTh label="Item" col="item_name" sort={soLineSort} />
+              <SortTh label="Qty" col="qty_ordered" sort={soLineSort} align="right" />
+              <SortTh label="Shipped" col="qty_shipped" sort={soLineSort} align="right" />
+              <SortTh label="Unit price" col="unit_price" sort={soLineSort} align="right" />
+              <th className="num">Amount</th>
+            </tr></thead>
             <tbody>
-              {viewingSO.lines.map((l) => (
+              {soLineSort.sort(viewingSO.lines).map((l) => (
                 <tr key={l.id}>
                   <td><button className="linklike" onClick={() => { setViewingSO(null); onNavigate?.('partDetail', l.item_id) }}>{l.sku}</button></td>
                   <td>{l.item_name}</td>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 import Modal from '../components/Modal.jsx'
+import { useSortable, SortTh } from '../components/sortable.jsx'
 
 export default function Stock({ onNavigate }) {
   const [warehouses, setWarehouses] = useState([])
@@ -14,6 +15,7 @@ export default function Stock({ onNavigate }) {
   const [adjust, setAdjust] = useState(null)   // {item_id, warehouse_id, qty, reference, note}
   const [transfer, setTransfer] = useState(null) // {item_id, from_warehouse_id, to_warehouse_id, qty, note}
   const [newWh, setNewWh] = useState(null)      // {code, name}
+  const sort = useSortable('sku')
   const [formError, setFormError] = useState('')
 
   async function refresh() {
@@ -84,9 +86,17 @@ export default function Stock({ onNavigate }) {
 
       <div className="panel" style={{ padding: 0, overflow: 'auto' }}>
         <table>
-          <thead><tr><th>SKU</th><th>Name</th><th>Warehouse</th><th className="num">Qty</th><th className="num">Total (all wh)</th><th className="num">Reorder level</th><th>Status</th></tr></thead>
+          <thead><tr>
+            <SortTh label="SKU" col="sku" sort={sort} />
+            <SortTh label="Name" col="name" sort={sort} />
+            <SortTh label="Warehouse" col="warehouse_code" sort={sort} />
+            <SortTh label="Qty" col="qty" sort={sort} align="right" />
+            <SortTh label="Total (all wh)" col="total_qty" sort={sort} align="right" />
+            <SortTh label="Reorder level" col="reorder_level" sort={sort} align="right" />
+            <SortTh label="Status" col="low" sort={sort} />
+          </tr></thead>
           <tbody>
-            {rows.map((r) => (
+            {sort.sort(rows).map((r) => (
               <tr key={`${r.item_id}-${r.warehouse_id}`} className={r.low ? 'low' : ''}>
                 <td><button className="linklike" onClick={() => onNavigate?.('partDetail', r.item_id)}>{r.sku}</button></td>
                 <td>{r.name}</td>

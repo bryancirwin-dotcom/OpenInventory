@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 import Modal from '../components/Modal.jsx'
+import { useSortable, SortTh } from '../components/sortable.jsx'
 
 export default function Manufacturing({ onNavigate }) {
   const [tab, setTab] = useState('bom')
@@ -14,6 +15,8 @@ export default function Manufacturing({ onNavigate }) {
   const [bomEdit, setBomEdit] = useState(null)  // {assembly_id, sku, name, lines:[{component_id, qty}]}
   const [newProd, setNewProd] = useState(null)  // {item_id, warehouse_id, qty}
   const [formError, setFormError] = useState('')
+  const bomSort = useSortable('sku')
+  const prodSort = useSortable('prod_number', 'desc')
 
   async function refresh() {
     try {
@@ -83,9 +86,14 @@ export default function Manufacturing({ onNavigate }) {
           </div>
           <div className="panel" style={{ padding: 0, overflow: 'auto' }}>
             <table>
-              <thead><tr><th>Assembly</th><th>Name</th><th className="num">Components</th><th></th></tr></thead>
+              <thead><tr>
+                <SortTh label="Assembly" col="sku" sort={bomSort} />
+                <SortTh label="Name" col="name" sort={bomSort} />
+                <SortTh label="Components" col="components" sort={bomSort} align="right" />
+                <th></th>
+              </tr></thead>
               <tbody>
-                {boms.map((b) => (
+                {bomSort.sort(boms).map((b) => (
                   <tr key={b.assembly_id}>
                     <td><button className="linklike" onClick={() => onNavigate?.('partDetail', b.assembly_id)}>{b.sku}</button></td>
                     <td>{b.name}</td>
@@ -111,9 +119,17 @@ export default function Manufacturing({ onNavigate }) {
           </div>
           <div className="panel" style={{ padding: 0, overflow: 'auto' }}>
             <table>
-              <thead><tr><th>Prod #</th><th>Item</th><th>Warehouse</th><th className="num">Qty</th><th>Status</th><th>Created</th><th></th></tr></thead>
+              <thead><tr>
+                <SortTh label="Prod #" col="prod_number" sort={prodSort} />
+                <SortTh label="Item" col="item_name" sort={prodSort} />
+                <SortTh label="Warehouse" col="warehouse_code" sort={prodSort} />
+                <SortTh label="Qty" col="qty" sort={prodSort} align="right" />
+                <SortTh label="Status" col="status" sort={prodSort} />
+                <SortTh label="Created" col="created_at" sort={prodSort} />
+                <th></th>
+              </tr></thead>
               <tbody>
-                {prods.map((p) => (
+                {prodSort.sort(prods).map((p) => (
                   <tr key={p.id}>
                     <td><strong>{p.prod_number}</strong></td>
                     <td>{p.item_name}</td>

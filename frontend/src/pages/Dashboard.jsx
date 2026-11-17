@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
+import { useSortable, SortTh } from '../components/sortable.jsx'
 
 const money = (n) => `$${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 export default function Dashboard({ onNavigate }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
+  const lowSort = useSortable('sku')
+  const txnSort = useSortable('created_at', 'desc')
 
   useEffect(() => {
     api.dashboard().then(setData).catch((e) => setError(e.message))
@@ -33,9 +36,14 @@ export default function Dashboard({ onNavigate }) {
         <h2>Low stock (at or below reorder level)</h2>
         {data.low_stock.length === 0 ? <p className="muted">Nothing below reorder level. 🎉</p> : (
           <table>
-            <thead><tr><th>SKU</th><th>Name</th><th className="num">On hand</th><th className="num">Reorder level</th></tr></thead>
+            <thead><tr>
+              <SortTh label="SKU" col="sku" sort={lowSort} />
+              <SortTh label="Name" col="name" sort={lowSort} />
+              <SortTh label="On hand" col="total_qty" sort={lowSort} align="right" />
+              <SortTh label="Reorder level" col="reorder_level" sort={lowSort} align="right" />
+            </tr></thead>
             <tbody>
-              {data.low_stock.map((i) => (
+              {lowSort.sort(data.low_stock).map((i) => (
                 <tr key={i.id} className="low"><td><button className="linklike" onClick={() => onNavigate?.('partDetail', i.id)}>{i.sku}</button></td><td>{i.name}</td><td className="num">{i.total_qty}</td><td className="num">{i.reorder_level}</td></tr>
               ))}
             </tbody>
@@ -47,9 +55,16 @@ export default function Dashboard({ onNavigate }) {
       <div className="panel">
         <h2>Recent transactions</h2>
         <table>
-          <thead><tr><th>When</th><th>Type</th><th>SKU</th><th>Warehouse</th><th className="num">Qty</th><th>Reference</th></tr></thead>
+          <thead><tr>
+            <SortTh label="When" col="created_at" sort={txnSort} />
+            <SortTh label="Type" col="type" sort={txnSort} />
+            <SortTh label="SKU" col="sku" sort={txnSort} />
+            <SortTh label="Warehouse" col="warehouse_code" sort={txnSort} />
+            <SortTh label="Qty" col="qty" sort={txnSort} align="right" />
+            <SortTh label="Reference" col="reference" sort={txnSort} />
+          </tr></thead>
           <tbody>
-            {data.recent_transactions.map((t) => (
+            {txnSort.sort(data.recent_transactions).map((t) => (
               <tr key={t.id}>
                 <td>{t.created_at ? new Date(t.created_at).toLocaleString() : ''}</td>
                 <td><span className="badge gray">{t.type}</span></td>
