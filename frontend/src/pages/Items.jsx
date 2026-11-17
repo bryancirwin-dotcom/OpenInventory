@@ -21,10 +21,44 @@ export default function Items({ onNavigate }) {
   const sort = useSortable('sku')
 
   const [allItems, setAllItems] = useState([])
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const [photoError, setPhotoError] = useState('')
 
   useEffect(() => {
     if (editing) api.listItems('', true).then(setAllItems).catch(() => {})
   }, [editing])
+
+  async function pickPhoto(e) {
+    const file = e.target.files?.[0]
+    if (!file || !editing?.id) return
+    setPhotoBusy(true)
+    setPhotoError('')
+    try {
+      const fresh = await api.uploadPhoto(editing.id, file)
+      setEditing((cur) => cur ? { ...cur, has_photo: fresh.has_photo, photo_size: fresh.photo_size } : cur)
+      refresh()
+    } catch (err) {
+      setPhotoError(err.message)
+    } finally {
+      setPhotoBusy(false)
+      e.target.value = ''
+    }
+  }
+
+  async function removePhoto() {
+    if (!editing?.id || !confirm('Remove this photo?')) return
+    setPhotoBusy(true)
+    setPhotoError('')
+    try {
+      await api.deletePhoto(editing.id)
+      setEditing((cur) => cur ? { ...cur, has_photo: false, photo_size: 0 } : cur)
+      refresh()
+    } catch (err) {
+      setPhotoError(err.message)
+    } finally {
+      setPhotoBusy(false)
+    }
+  }
 
   async function refresh() {
     setLoading(true)
@@ -86,7 +120,7 @@ export default function Items({ onNavigate }) {
         <label style={{ display: 'flex', alignItems: 'center', gap: 6, margin: 0 }}>
           <input type="checkbox" checked={includeInactive} onChange={(e) => setIncludeInactive(e.target.checked)} /> Show inactive
         </label>
-        <button className="btn" onClick={() => { setFormError(''); setEditing({ ...emptyItem }) }}>+ New item</button>
+        <button className="btn" onClick={() => { setFormError(''); setPhotoError(''); setEditing({ ...emptyItem }) }}>+ New item</button>
       </div>
 
       {error && <div className="error">{error}</div>}
@@ -123,7 +157,7 @@ export default function Items({ onNavigate }) {
                 <td className="num"><InlineNumber value={i.unit_cost} onSave={saveField(i.id, 'unit_cost')} /></td>
                 <td className="num"><InlineNumber value={i.unit_price} onSave={saveField(i.id, 'unit_price')} /></td>
                 <td className="btn-row" style={{ flexWrap: 'nowrap' }}>
-                  <button className="btn small secondary" onClick={() => { setFormError(''); setEditing({ ...i }) }}>Edit</button>
+                  <button className="btn small secondary" onClick={() => { setFormError(''); setPhotoError(''); setEditing({ ...i }) }}>Edit</button>
                   {i.is_active && <button className="btn small danger" onClick={() => deactivate(i)}>Off</button>}
                 </td>
               </tr>
@@ -142,6 +176,30 @@ export default function Items({ onNavigate }) {
             <button className="btn" disabled={saving} onClick={save}>{saving ? 'Saving…' : 'Save item'}</button>
           </>}>
           {formError && <div className="error">{formError}</div>}
+          {editing.id ? (
+            <div className="photo-editor">
+              <label>Photo</label>
+              <div className="photo-editor-inner">
+                {editing.has_photo
+                  ? <img className="photo-thumb" src={`/api/items/${editing.id}/photo?v=${editing.photo_size}`} alt="part" />
+                  : <div className="photo-drop">No photo yet</div>}
+                <div className="btn-row">
+                  <label className="btn small secondary" style={{ margin: 0, cursor: 'pointer' }}>
+                    {editing.has_photo ? 'Replace photo' : 'Add photo'}
+                    <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} disabled={photoBusy} onChange={pickPhoto} />
+                  </label>
+                  {editing.has_photo && (
+                    <button className="btn small danger" disabled={photoBusy} onClick={removePhoto}>
+                      {photoBusy ? 'Working…' : 'Remove'}
+                    </button>
+                  )}
+                </div>
+              </div>
+              {photoError && <div className="error">{photoError}</div>}
+            </div>
+          ) : (
+            <p className="muted">Save the item first, then add a photo.</p>
+          )}
           <div className="form-grid">
             <div><label>SKU *</label><input value={editing.sku} onChange={(e) => setEditing({ ...editing, sku: e.target.value })} /></div>
             <div><label>Name *</label><input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></div>

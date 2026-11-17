@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, File, UploadFile
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 from sqlalchemy import func
@@ -73,6 +73,41 @@ def item_photo(item_id: int, db: Session = Depends(get_db)):
         raise HTTPException(404, "No photo for this item")
     return Response(content=row.photo, media_type="image/jpeg",
                     headers={"Cache-Control": "public, max-age=300"})
+
+
+@router.post("/{item_id}/photo", response_model=schemas.ItemOut)
+async def upload_item_photo(item_id: int, file: UploadFile = File(...), db: Session = Depends(get_db)):
+    item = db.query(models.Item).get(item_id)
+    if not item:
+        raise HTTPException(404, "Item not found")
+    data = await file.read()
+    try:
+        from io import BytesIO
+        from PIL import Image
+        img = Image.open(BytesIO(data))
+        img.load()
+    except Exception:
+        raise HTTPException(400, "That file is not a readable image")
+    img = img.convert("RGB")
+    if max(img.size) > 1600:
+        img.thumbnail((1600, 1600), Image.LANCZOS)
+    buf = BytesIO()
+    img.save(buf, "JPEG", quality=85, optimize=True)
+    item.photo = buf.getvalue()
+    db.commit()
+    db.refresh(item)
+    return item_out(db, item)
+
+
+@router.delete("/{item_id}/photo", response_model=schemas.ItemOut)
+def delete_item_photo(item_id: int, db: Session = Depends(get_db)):
+    item = db.query(models.Item).get(item_id)
+    if not item:
+        raise HTTPException(404, "Item not found")
+    item.photo = None
+    db.commit()
+    db.refresh(item)
+    return item_out(db, item)
 
 
 @router.get("/by-barcode/{barcode}", response_model=schemas.ItemOut)

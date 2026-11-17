@@ -29,6 +29,19 @@ export const api = {
   createItem: (item) => request('/items', { method: 'POST', body: item }),
   updateItem: (id, item) => request(`/items/${id}`, { method: 'PUT', body: item }),
   patchItem: (id, body) => request(`/items/${id}`, { method: 'PATCH', body }),
+  uploadPhoto: (id, file) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return fetch(`${BASE}/items/${id}/photo`, { method: 'POST', body: fd }).then(async (res) => {
+      if (!res.ok) {
+        let detail = res.statusText
+        try { detail = (await res.json()).detail ?? detail } catch { /* non-JSON */ }
+        throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail))
+      }
+      return res.json()
+    })
+  },
+  deletePhoto: (id) => request(`/items/${id}/photo`, { method: 'DELETE' }),
   deleteItem: (id) => request(`/items/${id}`, { method: 'DELETE' }),
 
   listWarehouses: () => request('/warehouses'),
