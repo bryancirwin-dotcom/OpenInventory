@@ -10,6 +10,7 @@ const termOptions = (current) => TERM_PRESETS.includes(current) ? TERM_PRESETS :
 export default function Purchasing({ onNavigate }) {
   const [tab, setTab] = useState('pos')
   const [viewingPO, setViewingPO] = useState(null)
+  const [poFilter, setPoFilter] = useState('open')
   const [poEdit, setPoEdit] = useState(null)
   const [emailing, setEmailing] = useState(false)
   const [showPdf, setShowPdf] = useState(false)
@@ -138,6 +139,19 @@ export default function Purchasing({ onNavigate }) {
 
   const statusBadge = (s) => ({ draft: 'gray', ordered: 'amber', received: 'green', cancelled: 'red' }[s] ?? 'gray')
 
+  // Category counts for the PO filter tabs ("open" = draft + ordered)
+  const poCounts = {
+    open: pos.filter((p) => p.status === 'draft' || p.status === 'ordered').length,
+    received: pos.filter((p) => p.status === 'received').length,
+    cancelled: pos.filter((p) => p.status === 'cancelled').length,
+    all: pos.length,
+  }
+  const filteredPOs = pos.filter((p) => {
+    if (poFilter === 'open') return p.status === 'draft' || p.status === 'ordered'
+    if (poFilter === 'all') return true
+    return p.status === poFilter
+  })
+
   return (
     <div>
       <h1>Purchasing</h1>
@@ -153,7 +167,18 @@ export default function Purchasing({ onNavigate }) {
 
       {tab === 'pos' && (
         <>
-          <div className="toolbar"><button className="btn" onClick={startCreate} disabled={!vendors.length || !items.length}>+ New purchase order</button></div>
+          <div className="toolbar">
+            <button className="btn" onClick={startCreate} disabled={!vendors.length || !items.length}>+ New purchase order</button>
+            <div className="filter-group" role="tablist" aria-label="PO category">
+              {[['open', 'Open'], ['received', 'Received'], ['all', 'All'], ['cancelled', 'Cancelled']].map(([key, label]) => (
+                <button key={key} role="tab" aria-selected={poFilter === key}
+                        className={`chip ${poFilter === key ? 'active' : ''}`}
+                        onClick={() => setPoFilter(key)}>
+                  {label} <span className="chip-count">{poCounts[key]}</span>
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="panel" style={{ padding: 0, overflow: 'auto' }}>
             <table>
               <thead><tr>
@@ -166,7 +191,7 @@ export default function Purchasing({ onNavigate }) {
                 <th></th>
               </tr></thead>
               <tbody>
-                {poSort.sort(pos).map((po) => (
+                {poSort.sort(filteredPOs).map((po) => (
                   <tr key={po.id}>
                     <td><button className="linklike" onClick={() => openPO(po.id)}>{po.po_number}</button></td>
                     <td>{po.vendor_name}</td>
@@ -182,7 +207,7 @@ export default function Purchasing({ onNavigate }) {
                     </td>
                   </tr>
                 ))}
-                {pos.length === 0 && <tr><td colSpan={7} className="muted" style={{ padding: 20, textAlign: 'center' }}>No purchase orders yet.</td></tr>}
+                {filteredPOs.length === 0 && <tr><td colSpan={7} className="muted" style={{ padding: 20, textAlign: 'center' }}>No purchase orders in this category.</td></tr>}
               </tbody>
             </table>
           </div>
