@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from .database import engine, Base, migrate
 from .routers import (
     items, warehouses, stock, parties, purchasing, sales,
-    manufacturing, production, dashboard,
+    manufacturing, production, dashboard, suggestions,
 )
 
 Base.metadata.create_all(bind=engine)
@@ -28,7 +28,7 @@ app.add_middleware(
 
 for r in (items.router, warehouses.router, stock.router, parties.router,
           purchasing.router, sales.router, manufacturing.router,
-          production.router, dashboard.router):
+          production.router, dashboard.router, suggestions.router):
     app.include_router(r)
 
 

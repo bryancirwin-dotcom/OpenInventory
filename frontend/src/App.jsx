@@ -5,6 +5,7 @@ import PartDetail from './pages/PartDetail.jsx'
 import Stock from './pages/Stock.jsx'
 import Transactions from './pages/Transactions.jsx'
 import Purchasing from './pages/Purchasing.jsx'
+import Suggestions from './pages/Suggestions.jsx'
 import Sales from './pages/Sales.jsx'
 import Manufacturing from './pages/Manufacturing.jsx'
 import Reports from './pages/Reports.jsx'
@@ -15,6 +16,7 @@ const PAGES = [
   { id: 'stock', label: 'Stock & Warehouses', component: Stock },
   { id: 'transactions', label: 'Transactions', component: Transactions },
   { id: 'purchasing', label: 'Purchasing', component: Purchasing },
+  { id: 'suggestions', label: 'Purchase Suggestions', component: Suggestions },
   { id: 'sales', label: 'Sales', component: Sales },
   { id: 'manufacturing', label: 'Manufacturing', component: Manufacturing },
   { id: 'reports', label: 'Reports', component: Reports },

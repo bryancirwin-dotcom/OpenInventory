@@ -64,6 +64,7 @@ export const api = {
   createCustomer: (c) => request('/customers', { method: 'POST', body: c }),
 
   listPOs: () => request('/purchase-orders'),
+  listSuggestions: () => request('/purchase-suggestions'),
   getPO: (id) => request(`/purchase-orders/${id}`),
   updatePO: (id, body) => request(`/purchase-orders/${id}`, { method: 'PUT', body }),
   emailPO: (id) => request(`/purchase-orders/${id}/email`, { method: 'POST' }),
