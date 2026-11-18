@@ -25,6 +25,9 @@ export default function Sales({ onNavigate }) {
   const [creating, setCreating] = useState(false)
   const [shipping, setShipping] = useState(null)
   const [shippingWh, setShippingWh] = useState('')
+  const [scanInput, setScanInput] = useState('')
+  const [scanned, setScanned] = useState({})
+  const [scanFlash, setScanFlash] = useState('')
   const [newCustomer, setNewCustomer] = useState(null)
   const [formError, setFormError] = useState('')
 
@@ -90,7 +93,36 @@ export default function Sales({ onNavigate }) {
     setFormError('')
     setShipping(so)
     setShippingWh(warehouses[0]?.id ?? '')
+    setScanned({})
+    setScanInput('')
+    setScanFlash('')
   }
+
+  function scanBarcode() {
+    const code = scanInput.trim().toLowerCase()
+    if (!code) return
+    const lines = shipping?.lines ?? []
+    const target = lines.find((l) => {
+      const item = items.find((i) => i.id === l.item_id)
+      const match = (item?.barcode?.toLowerCase() === code) || (l.sku.toLowerCase() === code)
+      return match && l.qty_ordered - l.qty_shipped - (scanned[l.id] ?? 0) > 0
+    })
+    if (!target) {
+      setScanFlash(`No outstanding line matches "${code}" on this order`)
+      setScanInput('')
+      return
+    }
+    setScanned((s) => ({ ...s, [target.id]: (s[target.id] ?? 0) + 1 }))
+    setScanFlash('')
+    setScanInput('')
+  }
+
+  const shipmentRows = () => (shipping?.lines ?? []).map((l) => {
+    const outstanding = l.qty_ordered - l.qty_shipped
+    const got = scanned[l.id] ?? 0
+    return { ...l, outstanding, got, remaining: Math.max(0, outstanding - got), done: got >= outstanding }
+  })
+  const allPicked = (shipping?.lines ?? []).length > 0 && shipmentRows().every((l) => l.done || l.outstanding <= 0)
 
   async function refresh() {
     try {
@@ -379,14 +411,51 @@ export default function Sales({ onNavigate }) {
       )}
 
       {shipping && (
-        <Modal title={`Ship ${shipping.so_number}`} onClose={() => setShipping(null)}
-          footer={<><button className="btn secondary" onClick={() => setShipping(null)}>Cancel</button>
-            <button className="btn" onClick={submitShip}>Ship all outstanding</button></>}>
+        <Modal title={`Ship ${shipping.so_number}`} onClose={() => setShipping(null)} size="wide"
+          footer={<>
+            <button className="btn secondary" onClick={() => setShipping(null)}>Cancel</button>
+            <button className="btn secondary" onClick={submitShip}>Ship anyway</button>
+            <button className="btn" disabled={!allPicked} onClick={submitShip}>Complete shipment</button>
+          </>}>
           {formError && <div className="error">{formError}</div>}
-          <p className="muted" style={{ marginTop: 0 }}>Stock will be issued for every outstanding line from:</p>
-          <select style={{ width: '100%' }} value={shippingWh} onChange={(e) => setShippingWh(e.target.value)}>
-            {warehouses.map((w) => <option key={w.id} value={w.id}>{w.code} — {w.name}</option>)}
-          </select>
+          {scanFlash && <div className="error" role="status">{scanFlash}</div>}
+          <p className="muted" style={{ marginTop: 0 }}>Pick each line by scanning its barcode (or typing its SKU + Enter), then complete the shipment — stock is issued from:</p>
+          <div className="pickpack-controls">
+            <select value={shippingWh} onChange={(e) => setShippingWh(e.target.value)}>
+              {warehouses.map((w) => <option key={w.id} value={w.id}>{w.code} — {w.name}</option>)}
+            </select>
+            <input
+              autoFocus
+              className="scan-input"
+              type="text"
+              inputMode="numeric"
+              placeholder="Scan barcode / type SKU + Enter…"
+              value={scanInput}
+              onChange={(e) => setScanInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); scanBarcode() } }}
+            />
+          </div>
+          <div className="pickpack-progress">Picked {shipmentRows().filter((l) => l.done).length} of {shipmentRows().filter((l) => l.outstanding > 0).length} line(s)</div>
+          <table>
+            <thead><tr><th>SKU</th><th>Item</th><th className="num">Outstanding</th><th className="num">Scanned</th><th className="num">Pick</th></tr></thead>
+            <tbody>
+              {shipmentRows().map((l) => (
+                <tr key={l.id} className={l.done ? 'packed-row' : ''}>
+                  <td><strong>{l.sku}</strong></td>
+                  <td>{l.item_name}</td>
+                  <td className="num">{l.outstanding}</td>
+                  <td className="num">{l.got}</td>
+                  <td className="num">
+                    <div className="qty-stepper">
+                      <button className="btn small secondary" onClick={() => setScanned((s) => ({ ...s, [l.id]: Math.max(0, (s[l.id] ?? 0) - 1) }))}>−</button>
+                      <span className="qty-value">{l.remaining}</span>
+                      <button className="btn small secondary" disabled={l.remaining <= 0} onClick={() => setScanned((s) => ({ ...s, [l.id]: Math.min(l.outstanding, (s[l.id] ?? 0) + 1) }))}>+</button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </Modal>
       )}
 

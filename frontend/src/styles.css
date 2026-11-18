@@ -236,6 +236,18 @@ label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 3px
   .bom-line-row > div:first-child { grid-column: 1 / -1; }
 }
 
+/* ---------- Pick & pack scan flow ---------- */
+.pickpack-controls { display: flex; gap: 10px; margin: 8px 0; flex-wrap: wrap; }
+.pickpack-controls select { flex: 0 0 auto; }
+.scan-input {
+  flex: 1; min-width: 200px; font-size: 16px; letter-spacing: 0.5px;
+  border: 2px solid var(--accent); padding: 10px 12px; border-radius: 8px;
+}
+.pickpack-progress { font-size: 13px; font-weight: 700; color: var(--accent-dark); margin: 6px 0 10px; }
+.packed-row td { background: #e6f4ec !important; }
+.qty-stepper { display: inline-flex; align-items: center; gap: 8px; }
+.qty-value { min-width: 28px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 700; }
+
 /* ---------- Sortable table headers ---------- */
 .sortable-th { user-select: none; }
 .sort-btn {
