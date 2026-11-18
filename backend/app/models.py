@@ -61,6 +61,7 @@ class StockTransaction(Base):
     type = Column(String, nullable=False)  # receipt|issue|adjust|transfer_out|transfer_in|production_consume|production
     reference = Column(String, default="")  # PO/SO/PROD number or free text
     note = Column(Text, default="")
+    reason_code = Column(String, default="")  # write-off reason for issues (damage/scrap/theft/...)
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
 
     item = relationship("Item", back_populates="transactions")

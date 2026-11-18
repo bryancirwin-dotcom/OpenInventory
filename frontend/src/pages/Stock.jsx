@@ -12,7 +12,7 @@ export default function Stock({ onNavigate }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
-  const [adjust, setAdjust] = useState(null)   // {item_id, warehouse_id, qty, reference, note}
+  const [adjust, setAdjust] = useState(null)   // {item_id, warehouse_id, qty, reference, note, reason_code}
   const [transfer, setTransfer] = useState(null) // {item_id, from_warehouse_id, to_warehouse_id, qty, note}
   const [newWh, setNewWh] = useState(null)      // {code, name}
   const sort = useSortable('sku')
@@ -76,7 +76,7 @@ export default function Stock({ onNavigate }) {
         <label style={{ display: 'flex', alignItems: 'center', gap: 6, margin: 0 }}>
           <input type="checkbox" checked={lowOnly} onChange={(e) => setLowOnly(e.target.checked)} /> Low stock only
         </label>
-        <button className="btn" onClick={() => { setFormError(''); setAdjust({ item_id: items[0]?.id ?? '', warehouse_id: warehouses[0]?.id ?? '', qty: '', reference: '', note: '' }) }}>± Adjust / count</button>
+        <button className="btn" onClick={() => { setFormError(''); setAdjust({ item_id: items[0]?.id ?? '', warehouse_id: warehouses[0]?.id ?? '', qty: '', reference: '', note: '', reason_code: '' }) }}>± Adjust / count</button>
         <button className="btn secondary" onClick={() => { setFormError(''); setTransfer({ item_id: items[0]?.id ?? '', from_warehouse_id: warehouses[0]?.id ?? '', to_warehouse_id: warehouses[1]?.id ?? '', qty: '', note: '' }) }}>⇄ Transfer</button>
         <button className="btn secondary" onClick={() => { setFormError(''); setNewWh({ code: '', name: '' }) }}>+ Warehouse</button>
       </div>
@@ -127,6 +127,14 @@ export default function Stock({ onNavigate }) {
             <div><label>Reference</label><input placeholder="PO-0001 / count / …" value={adjust.reference} onChange={(e) => setAdjust({ ...adjust, reference: e.target.value })} /></div>
           </div>
           <div className="form-row"><label>Note</label><input style={{ width: '100%' }} value={adjust.note} onChange={(e) => setAdjust({ ...adjust, note: e.target.value })} /></div>
+          {Number(adjust.qty) < 0 && (
+            <div className="form-row"><label>Write-off reason</label>
+              <select style={{ width: '100%' }} value={adjust.reason_code} onChange={(e) => setAdjust({ ...adjust, reason_code: e.target.value })}>
+                <option value="">— pick one —</option>
+                {['OTHER', 'DAMAGE', 'THEFT', 'EXPIRED', 'SHRINKAGE', 'SCRAP', 'RECALL', 'COUNT_ERROR', 'PRODUCTION_SCRAP'].map((r) => <option key={r} value={r}>{r}</option>)}
+              </select>
+            </div>
+          )}
         </Modal>
       )}
 

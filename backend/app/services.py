@@ -5,7 +5,7 @@ from . import models
 
 
 def apply_stock(db: Session, item_id: int, warehouse_id: int, delta: float,
-                txn_type: str, reference: str = "", note: str = "") -> models.StockTransaction:
+                txn_type: str, reference: str = "", note: str = "", reason_code: str = "") -> models.StockTransaction:
     bal = (
         db.query(models.StockBalance)
         .filter(models.StockBalance.item_id == item_id,
@@ -24,7 +24,7 @@ def apply_stock(db: Session, item_id: int, warehouse_id: int, delta: float,
     bal.qty = new_qty
     txn = models.StockTransaction(
         item_id=item_id, warehouse_id=warehouse_id, qty=delta,
-        type=txn_type, reference=reference, note=note,
+        type=txn_type, reference=reference, note=note, reason_code=reason_code,
     )
     db.add(txn)
     return txn

@@ -50,6 +50,14 @@ export const api = {
   balances: (warehouseId, lowOnly = false) =>
     request(`/stock/balances${warehouseId ? `?warehouse_id=${warehouseId}` : ''}${lowOnly ? (warehouseId ? '&' : '?') + 'low_stock_only=true' : ''}`),
   adjustStock: (payload) => request('/stock/adjust', { method: 'POST', body: payload }),
+  bulkAdjust: (payload) => request('/stock/bulk-adjust', { method: 'POST', body: payload }),
+  bulkCurrent: () => request('/stock/bulk-template'),
+  writeoffs: (params = {}) => {
+    const qs = new URLSearchParams()
+    for (const [k, v] of Object.entries(params)) if (v) qs.set(k, v)
+    const s = qs.toString()
+    return request(`/dashboard/reports/writeoffs${s ? `?${s}` : ''}`)
+  },
   transferStock: (payload) => request('/stock/transfer', { method: 'POST', body: payload }),
   transactions: (params = {}) => {
     const qs = new URLSearchParams()

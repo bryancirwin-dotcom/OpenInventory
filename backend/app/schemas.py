@@ -55,6 +55,23 @@ class StockAdjustIn(BaseModel):
     qty: float  # signed
     reference: str = ""
     note: str = ""
+    reason_code: str = ""
+
+
+class BulkAdjustLineIn(BaseModel):
+    sku: str
+    warehouse_code: str
+    new_qty: float = 0.0          # mode == "set"
+    delta_qty: float | None = None  # mode == "delta"
+    note: str = ""
+    reason_code: str = ""
+
+
+class BulkAdjustIn(BaseModel):
+    lines: list[BulkAdjustLineIn]
+    mode: str = "set"               # "set" = absolute on-hand, "delta" = signed adjustment
+    reference: str = "BULK"
+    default_reason_code: str = "COUNT_ERROR"  # used for negative adjustments when line has no reason
 
 
 class StockTransferIn(BaseModel):
@@ -63,6 +80,7 @@ class StockTransferIn(BaseModel):
     to_warehouse_id: int
     qty: float  # positive
     note: str = ""
+    reason_code: str = ""
 
 
 class TransactionOut(BaseModel):
@@ -74,6 +92,7 @@ class TransactionOut(BaseModel):
     type: str
     reference: str
     note: str
+    reason_code: str = ""
     created_at: datetime
     sku: Optional[str] = None
     item_name: Optional[str] = None

@@ -13,6 +13,7 @@ export default function PartDetail({ itemId, onNavigate }) {
   const [adjQty, setAdjQty] = useState('')
   const [adjRef, setAdjRef] = useState('')
   const [adjNote, setAdjNote] = useState('')
+  const [adjReason, setAdjReason] = useState('')
   const [adjError, setAdjError] = useState('')
   const [adjSaving, setAdjSaving] = useState(false)
   const [notice, setNotice] = useState('')
@@ -39,7 +40,7 @@ export default function PartDetail({ itemId, onNavigate }) {
     if (!adjWh) { setAdjError('Pick a warehouse'); return }
     setAdjSaving(true)
     try {
-      await api.adjustStock({ item_id: itemId, warehouse_id: Number(adjWh), qty, reference: adjRef.trim(), note: adjNote.trim() })
+      await api.adjustStock({ item_id: itemId, warehouse_id: Number(adjWh), qty, reference: adjRef.trim(), note: adjNote.trim(), reason_code: Number(adjQty) < 0 ? adjReason : '' })
       setAdjustModal(false)
       setNotice('Stock adjusted.')
       setData(null)
@@ -132,7 +133,7 @@ export default function PartDetail({ itemId, onNavigate }) {
       <div className="panel">
         <h2 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
           <span>Stock by warehouse</span>
-          <button className="btn small secondary" onClick={() => { setAdjWh(warehouses[0]?.id ?? ''); setAdjQty(''); setAdjRef(''); setAdjNote(''); setAdjError(''); setAdjustModal(true) }}>± Adjust stock</button>
+          <button className="btn small secondary" onClick={() => { setAdjWh(warehouses[0]?.id ?? ''); setAdjQty(''); setAdjRef(''); setAdjNote(''); setAdjError(''); setAdjReason(''); setAdjustModal(true) }}>± Adjust stock</button>
         </h2>
         {notice && <div className="notice" onClick={() => setNotice('')}>{notice} (click to dismiss)</div>}
         {stock.length === 0 ? <p className="muted">No stock on hand anywhere.</p> : (
@@ -291,6 +292,14 @@ export default function PartDetail({ itemId, onNavigate }) {
               <div><label>Qty (signed) *</label><input type="number" step="any" value={adjQty} onChange={(e) => setAdjQty(e.target.value)} autoFocus placeholder="+10 or -3" /></div>
               <div><label>Reference</label><input value={adjRef} onChange={(e) => setAdjRef(e.target.value)} placeholder="count / PO-0001 / …" /></div>
             </div>
+            {Number(adjQty) < 0 && (
+              <div className="form-row"><label>Write-off reason</label>
+                <select style={{ width: '100%' }} value={adjReason} onChange={(e) => setAdjReason(e.target.value)}>
+                  <option value="">— pick one —</option>
+                  {['OTHER', 'DAMAGE', 'THEFT', 'EXPIRED', 'SHRINKAGE', 'SCRAP', 'RECALL', 'COUNT_ERROR', 'PRODUCTION_SCRAP'].map((r) => <option key={r} value={r}>{r}</option>)}
+                </select>
+              </div>
+            )}
             <div className="form-row"><label>Note</label><input style={{ width: '100%' }} value={adjNote} onChange={(e) => setAdjNote(e.target.value)} /></div>
             <p className="muted" style={{ fontSize: 12 }}>Positive qty = add to stock (receipt). Negative qty = remove from stock (issue). Goes to the same ledger as PO receives and SO shipments.</p>
             <div className="btn-row">

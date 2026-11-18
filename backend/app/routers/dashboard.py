@@ -70,3 +70,62 @@ def stock_valuation(db: Session = Depends(get_db)):
         rows.append({"sku": i.sku, "name": i.name, "qty": qty,
                      "unit_cost": i.unit_cost, "value": round(value, 2)})
     return {"lines": rows, "grand_total": round(grand, 2)}
+
+
+@router.get("/reports/writeoffs")
+def report_writeoffs(
+    from_date: str = "",
+    to_date: str = "",
+    reason_code: str = "",
+    item_id: int | None = None,
+    db: Session = Depends(get_db),
+):
+    """Items removed from stock, grouped by write-off reason."""
+    from datetime import datetime, timedelta
+    q = db.query(models.StockTransaction).filter(models.StockTransaction.qty < 0)
+    if from_date:
+        q = q.filter(models.StockTransaction.created_at >= datetime.fromisoformat(from_date))
+    if to_date:
+        dt = datetime.fromisoformat(to_date)
+        # if only a date (no time), include the whole day
+        if dt.hour == 0 and dt.minute == 0 and dt.second == 0 and len(to_date) == 10:
+            dt = dt + timedelta(days=1)
+        q = q.filter(models.StockTransaction.created_at < dt)
+    if reason_code:
+        q = q.filter(models.StockTransaction.reason_code == reason_code)
+    if item_id:
+        q = q.filter(models.StockTransaction.item_id == item_id)
+    txns = q.order_by(models.StockTransaction.created_at.desc()).all()
+
+    summary = {}
+    rows = []
+    for t in txns:
+        item = db.query(models.Item).get(t.item_id)
+        code = t.reason_code or ""
+        qty = -t.qty
+        value = qty * (item.unit_cost if item else 0)
+        summary.setdefault(code, {"reason_code": code, "total_qty": 0.0, "total_value": 0.0, "count": 0})
+        summary[code]["total_qty"] += qty
+        summary[code]["total_value"] = round(summary[code]["total_value"] + value, 2)
+        summary[code]["count"] += 1
+        rows.append({
+            "id": t.id,
+            "created_at": t.created_at.isoformat() if t.created_at else None,
+            "sku": item.sku if item else None,
+            "item_name": item.name if item else None,
+            "warehouse_code": t.warehouse.code if t.warehouse else None,
+            "qty": qty,
+            "unit_cost": item.unit_cost if item else 0.0,
+            "value": round(value, 2),
+            "reference": t.reference,
+            "note": t.note,
+            "reason_code": code,
+        })
+
+    return {
+        "summary": list(summary.values()),
+        "rows": rows,
+        "total_rows": len(rows),
+        "total_qty": round(sum(r["qty"] for r in rows), 4),
+        "total_value": round(sum(r["value"] for r in rows), 2),
+    }

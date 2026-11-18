@@ -36,6 +36,11 @@ def migrate():
         if "reserved" not in ({r[1] for r in conn.exec_driver_sql("PRAGMA table_info(stock_balances)").fetchall()}):
             conn.exec_driver_sql("ALTER TABLE stock_balances ADD COLUMN reserved FLOAT DEFAULT 0.0")
 
+        rows = conn.exec_driver_sql("PRAGMA table_info(stock_transactions)").fetchall()
+        txn_cols = {r[1] for r in rows}
+        if "reason_code" not in txn_cols:
+            conn.exec_driver_sql("ALTER TABLE stock_transactions ADD COLUMN reason_code VARCHAR DEFAULT ''")
+
         rows = conn.exec_driver_sql("PRAGMA table_info(bom_lines)").fetchall()
         bom_cols = {r[1] for r in rows}
         if "labor_hours" not in bom_cols:
