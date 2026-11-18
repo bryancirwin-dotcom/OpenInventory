@@ -211,6 +211,12 @@ export default function Items({ onNavigate }) {
                 <option value="service">Service (no stock)</option>
               </select>
             </div>
+            <div><label>Trackable (serial per unit)</label>
+              <select value={editing.trackable ? 'yes' : 'no'} onChange={(e) => setEditing({ ...editing, trackable: e.target.value === 'yes' })}>
+                <option value="no">No</option>
+                <option value="yes">Yes — assign serials at completion</option>
+              </select>
+            </div>
             <div><label>Category</label><input value={editing.category} onChange={(e) => setEditing({ ...editing, category: e.target.value })} /></div>
             <div><label>Unit</label><input value={editing.unit} onChange={(e) => setEditing({ ...editing, unit: e.target.value })} /></div>
             <div><label>Barcode</label><input value={editing.barcode} onChange={(e) => setEditing({ ...editing, barcode: e.target.value })} /></div>

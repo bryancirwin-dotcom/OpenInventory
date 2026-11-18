@@ -17,6 +17,7 @@ class ItemIn(BaseModel):
     max_qty: float = 0.0
     is_active: bool = True
     superseded_by: Optional[int] = None
+    trackable: bool = False
 
 
 class ItemPatchIn(BaseModel):
@@ -26,6 +27,7 @@ class ItemPatchIn(BaseModel):
     max_qty: Optional[float] = None
     is_active: Optional[bool] = None
     superseded_by: Optional[int] = None  # -1 clears
+    trackable: Optional[bool] = None
 
 
 class ItemOut(ItemIn):
@@ -257,6 +259,10 @@ class BOMLineIn(BaseModel):
 
 class BOMSetIn(BaseModel):
     lines: List[BOMLineIn]
+
+
+class ProductionOrderCompleteIn(BaseModel):
+    serials: Optional[List[str]] = None
 
 
 class ProductionOrderIn(BaseModel):

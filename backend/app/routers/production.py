@@ -152,7 +152,9 @@ def deallocate_production_order(order_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/{order_id}/complete", response_model=schemas.ProductionOrderOut)
-def complete_production_order(order_id: int, db: Session = Depends(get_db)):
+def complete_production_order(order_id: int,
+                              payload: schemas.ProductionOrderCompleteIn | None = None,
+                              db: Session = Depends(get_db)):
     p = db.query(models.ProductionOrder).get(order_id)
     if not p:
         raise HTTPException(404, "Production order not found")
@@ -161,6 +163,19 @@ def complete_production_order(order_id: int, db: Session = Depends(get_db)):
     bom = db.query(models.BOMLine).filter(models.BOMLine.assembly_id == p.item_id).all()
     if not bom:
         raise HTTPException(400, "Item has no bill of materials")
+    item = db.query(models.Item).get(p.item_id)
+    provided = bool(payload and payload.serials)
+    if item and item.trackable:
+        if not provided:
+            raise HTTPException(400,
+                f"{item.sku} is trackable — provide one serial per unit ({int(p.qty)} expected)")
+        if len(payload.serials) != int(p.qty):
+            raise HTTPException(400,
+                f"Serials count mismatch: expected {int(p.qty)}, got {len(payload.serials)}")
+        for s in payload.serials:
+            if db.query(models.BuildOutput).filter(
+                    models.BuildOutput.serial_number == s).first():
+                raise HTTPException(400, f"Serial {s} already in use")
 
     if p.status == "allocated":
         # Consume previously allocated stock — reservation drops with it
@@ -205,6 +220,13 @@ def complete_production_order(order_id: int, db: Session = Depends(get_db)):
     apply_stock(db, p.item_id, p.warehouse_id, p.qty,
                 "production", reference=p.prod_number,
                 note=f"Produced by {p.prod_number}")
+
+    # Build outputs: one row per finished unit when serials provided / required
+    if provided:
+        for serial in payload.serials:
+            db.add(models.BuildOutput(
+                production_order_id=p.id, item_id=p.item_id,
+                serial_number=serial))
     p.status = "completed"
     db.commit()
     db.refresh(p)

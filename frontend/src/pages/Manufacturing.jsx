@@ -14,6 +14,8 @@ export default function Manufacturing({ onNavigate }) {
 
   const [bomEdit, setBomEdit] = useState(null)  // {assembly_id, sku, name, lines:[{component_id, qty}]}
   const [newProd, setNewProd] = useState(null)  // {item_id, warehouse_id, qty}
+  const [savingComplete, setSavingComplete] = useState(false)
+  const [completing, setCompleting] = useState(null)
   const [formError, setFormError] = useState('')
   const bomSort = useSortable('sku')
   const prodSort = useSortable('prod_number', 'desc')
@@ -70,6 +72,31 @@ export default function Manufacturing({ onNavigate }) {
     const hrs = bomEdit.lines.reduce((a, l) => a + Number(l.labor_hours || 0), 0)
     const labor = bomEdit.lines.reduce((a, l) => a + Number(l.labor_cost || 0), 0)
     return <>Parts ${parts.toFixed(2)} &nbsp;·&nbsp; Labor {hrs} hr &nbsp;·&nbsp; Labor ${labor.toFixed(2)} &nbsp;·&nbsp; <strong>Total ${(parts + labor).toFixed(2)}</strong></>
+  }
+
+  const completeOrder = (p) => {
+    const item = items.find((i) => i.id === p.item_id)
+    if (item?.trackable) {
+      setFormError('')
+      setCompleting({ order: p, serials: Array(Math.round(p.qty)).fill('') })
+      return
+    }
+    api.completeProd(p.id).then(refresh).catch((e) => setError(e.message))
+  }
+
+  const submitComplete = async () => {
+    if (!completing) return
+    setFormError('')
+    const serials = completing.serials.map((s) => s.trim())
+    if (serials.some((s) => !s)) { setFormError('Fill in every serial'); return }
+    if (new Set(serials).size !== serials.length) { setFormError('Serial numbers must be unique'); return }
+    setSavingComplete(true)
+    try {
+      await api.completeProd(completing.order.id, serials)
+      setCompleting(null)
+      refresh()
+    } catch (e) { setFormError(e.message) }
+    finally { setSavingComplete(false) }
   }
 
   return (
@@ -151,12 +178,12 @@ export default function Manufacturing({ onNavigate }) {
                     <td className="btn-row" style={{ flexWrap: 'nowrap' }}>
                       {p.status === 'draft' && <>
                         <button className="btn small secondary" onClick={() => api.allocateProd(p.id).then(refresh).catch((e) => setError(e.message))}>Allocate</button>
-                        <button className="btn small" onClick={() => api.completeProd(p.id).then(refresh).catch((e) => setError(e.message))}>Complete</button>
+                        <button className="btn small" onClick={() => completeOrder(p)}>Complete</button>
                         <button className="btn small danger" onClick={() => api.cancelProd(p.id).then(refresh).catch((e) => setError(e.message))}>Cancel</button>
                       </>}
                       {p.status === 'allocated' && <>
                         <button className="btn small secondary" onClick={() => api.deallocateProd(p.id).then(refresh).catch((e) => setError(e.message))}>Deallocate</button>
-                        <button className="btn small" onClick={() => api.completeProd(p.id).then(refresh).catch((e) => setError(e.message))}>Complete</button>
+                        <button className="btn small" onClick={() => completeOrder(p)}>Complete</button>
                         <button className="btn small danger" onClick={() => api.cancelProd(p.id).then(refresh).catch((e) => setError(e.message))}>Cancel</button>
                       </>}
                     </td>
@@ -205,7 +232,7 @@ export default function Manufacturing({ onNavigate }) {
           {formError && <div className="error">{formError}</div>}
           <div className="form-row"><label>Assembly to build</label>
             <select style={{ width: '100%' }} value={newProd.item_id} onChange={(e) => setNewProd({ ...newProd, item_id: e.target.value })}>
-              {assemblyItems.map((i) => <option key={i.id} value={i.id}>{i.sku} — {i.name}</option>)}
+              {assemblyItems.map((i) => <option key={i.id} value={i.id}>{i.sku} — {i.name}{i.trackable ? ' (trackable)' : ''}</option>)}
             </select>
           </div>
           <div className="form-grid">
@@ -216,7 +243,24 @@ export default function Manufacturing({ onNavigate }) {
             </div>
             <div><label>Qty to build</label><input type="number" min="1" step="any" value={newProd.qty} onChange={(e) => setNewProd({ ...newProd, qty: e.target.value })} autoFocus /></div>
           </div>
-          <p className="muted">Completing the order consumes the BOM components and produces the assembly, in one all-or-nothing step.</p>
+          <p className="muted">Completing the order consumes the BOM components and produces the assembly, in one all-or-nothing step. If the assembly is marked <em>trackable</em>, you'll be asked for one serial per unit at completion.</p>
+        </Modal>
+      )}
+
+      {completing && (
+        <Modal title={`Serial numbers — ${completing.order.prod_number}`} onClose={() => setCompleting(null)}
+          footer={<><button className="btn secondary" onClick={() => setCompleting(null)}>Cancel</button>
+            <button className="btn" disabled={savingComplete} onClick={submitComplete}>{savingComplete ? 'Completing…' : 'Complete order'}</button></>}>
+          {formError && <div className="error">{formError}</div>}
+          <p className="muted" style={{ marginTop: 0 }}>Assign one serial per unit. They will be printed on the completion report and shown on the part detail page.</p>
+          <div className="serial-grid">
+            {completing.serials.map((s, i) => (
+              <div key={i}><label>Unit {i + 1}</label>
+                <input style={{ width: '100%' }} placeholder="Serial number" value={s}
+                       onChange={(e) => { const next = [...completing.serials]; next[i] = e.target.value; setCompleting({ ...completing, serials: next }) }} autoFocus={i === 0} />
+              </div>
+            ))}
+          </div>
         </Modal>
       )}
     </div>

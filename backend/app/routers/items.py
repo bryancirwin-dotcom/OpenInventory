@@ -159,6 +159,13 @@ def item_detail(item_id: int, db: Session = Depends(get_db)):
         {"id": i.id, "sku": i.sku, "name": i.name}
         for i in db.query(models.Item).filter(models.Item.superseded_by == item_id).all()
     ]
+    outputs = (db.query(models.BuildOutput)
+               .order_by(models.BuildOutput.id.desc())
+               .filter(models.BuildOutput.item_id == item_id)
+               .all())
+    build_outputs = [{"id": o.id, "serial_number": o.serial_number,
+                      "production_order_id": o.production_order_id,
+                      "created_at": o.created_at.isoformat() if o.created_at else None} for o in outputs]
     open_pos = [
         {"po_number": po.po_number, "vendor_name": po.vendor.name if po.vendor else None,
          "status": po.status, "qty_ordered": line.qty_ordered, "qty_received": line.qty_received,
@@ -201,6 +208,7 @@ def item_detail(item_id: int, db: Session = Depends(get_db)):
         },
         "where_used": where_used,
         "supersedes": supersedes,
+        "build_outputs": build_outputs,
         "open_pos": open_pos,
         "open_sos": open_sos,
         "recent_transactions": recent,

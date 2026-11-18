@@ -25,7 +25,7 @@ export default function PartDetail({ itemId, onNavigate }) {
   )
   if (!data) return <p className="muted">Loading part…</p>
 
-  const { item, stock, bom, assembly_cost, where_used, supersedes = [], open_pos, open_sos, recent_transactions } = data
+  const { item, stock, bom, assembly_cost, where_used, supersedes = [], open_pos, open_sos, recent_transactions, build_outputs = [] } = data
   const go = (id) => onNavigate('partDetail', id)
 
   return (
@@ -37,6 +37,21 @@ export default function PartDetail({ itemId, onNavigate }) {
           <p className="subtitle" style={{ margin: 0 }}>{item.name}</p>
         </div>
       </div>
+
+      {item.trackable && (
+        <div className="panel">
+          <h2>Serial numbers {build_outputs.length > 0 ? `(${build_outputs.length})` : ''}</h2>
+          {build_outputs.length === 0 ? (
+            <p className="muted">This part is marked trackable — one serial will be required at production completion.</p>
+          ) : (
+            <div className="serial-chips">
+              {build_outputs.map((o) => (
+                <span key={o.id} className="serial-chip"><span className="muted">From PROD-{String(o.production_order_id).padStart(4, '0')}</span> {o.serial_number}</span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {item.has_photo && (
         <div className="panel photo-panel">

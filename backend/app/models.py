@@ -21,6 +21,7 @@ class Item(Base):
     reorder_level = Column(Float, default=0.0)
     max_qty = Column(Float, default=0.0)
     is_active = Column(Boolean, default=True)
+    trackable = Column(Boolean, default=False)
     superseded_by = Column(Integer, ForeignKey("items.id"), nullable=True)
     photo = Column(LargeBinary, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -221,6 +222,8 @@ class ProductionOrder(Base):
     warehouse = relationship("Warehouse")
     allocations = relationship("ProductionOrderAllocation", back_populates="order",
                                cascade="all, delete-orphan")
+    outputs = relationship("BuildOutput", back_populates="production_order",
+                           cascade="all, delete-orphan")
 
 
 class ProductionOrderAllocation(Base):
@@ -237,3 +240,16 @@ class ProductionOrderAllocation(Base):
     order = relationship("ProductionOrder", back_populates="allocations")
     item = relationship("Item")
     warehouse = relationship("Warehouse")
+
+
+class BuildOutput(Base):
+    __tablename__ = "build_outputs"
+    id = Column(Integer, primary_key=True)
+    production_order_id = Column(Integer, ForeignKey("production_orders.id", ondelete="CASCADE"),
+                                 nullable=False, index=True)
+    item_id = Column(Integer, ForeignKey("items.id"), nullable=False)
+    serial_number = Column(String, default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    production_order = relationship("ProductionOrder", back_populates="outputs")
+    item = relationship("Item")

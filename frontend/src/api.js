@@ -96,7 +96,7 @@ export const api = {
 
   listProds: () => request('/production-orders'),
   createProd: (p) => request('/production-orders', { method: 'POST', body: p }),
-  completeProd: (id) => request(`/production-orders/${id}/complete`, { method: 'POST' }),
+  completeProd: (id, serials) => request(`/production-orders/${id}/complete`, { method: 'POST', body: serials ? { serials } : {} }),
   allocateProd: (id) => request(`/production-orders/${id}/allocate`, { method: 'POST' }),
   deallocateProd: (id) => request(`/production-orders/${id}/deallocate`, { method: 'POST' }),
   cancelProd: (id) => request(`/production-orders/${id}/cancel`, { method: 'POST' }),
