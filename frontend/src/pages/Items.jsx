@@ -165,6 +165,7 @@ export default function Items({ onNavigate }) {
                 <td>
                   <button className="linklike" onClick={() => onNavigate?.('partDetail', i.id)}>{i.sku}</button>
                   {i.superseded_by_sku && <span className="badge amber" style={{ marginLeft: 6 }} title={`Superseded by ${i.superseded_by_sku}`}>→ {i.superseded_by_sku}</span>}
+                  {i.source === 'shopify' && <span className="badge gray" style={{ marginLeft: 6 }} title={`Imported from Shopify (${i.source_vendor || 'no vendor'})`}>shopify</span>}
                 </td>
                 <td>{i.name}</td>
                 <td><span className="badge gray">{i.item_type}</span></td>

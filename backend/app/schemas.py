@@ -42,6 +42,8 @@ class ItemOut(ItemIn):
     superseded_by_sku: Optional[str] = None
     has_photo: bool = False
     photo_size: int = 0
+    source: str = "manual"
+    source_vendor: str = ""
 
 
 class WarehouseIn(BaseModel):

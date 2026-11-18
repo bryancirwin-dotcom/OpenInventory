@@ -12,6 +12,7 @@ import WriteOffs from './pages/WriteOffs.jsx'
 import BulkInventory from './pages/BulkInventory.jsx'
 import QuickBooks from './pages/QuickBooks.jsx'
 import Shopify from './pages/Shopify.jsx'
+import ShopImports from './pages/ShopImports.jsx'
 import Settings from './pages/Settings.jsx'
 import Sales from './pages/Sales.jsx'
 import Manufacturing from './pages/Manufacturing.jsx'
@@ -31,6 +32,7 @@ const PAGES = [
   { id: 'quickbooks', label: 'QuickBooks', component: QuickBooks },
   { id: 'bulk-inventory', label: 'Bulk Inventory', component: BulkInventory },
   { id: 'shopify', label: 'Shopify', component: Shopify },
+  { id: 'shop-imports', label: 'Shopify Imports', component: ShopImports },
   { id: 'settings', label: 'Settings', component: Settings },
 ]
 

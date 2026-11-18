@@ -112,6 +112,13 @@ export const api = {
   shopifyLocations: () => request('/shopify/locations'),
   shopifyMapLocation: (shopify_location_id, warehouse_id) => request('/shopify/locations/map', { method: 'POST', body: { shopify_location_id, warehouse_id } }),
   shopifyImport: (dry_run = false) => request(`/shopify/import${dry_run ? '?dry_run=true' : ''}`, { method: 'POST' }),
+  shopifyImports: (params = {}) => {
+    const qs = new URLSearchParams()
+    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') qs.set(k, v)
+    const s = qs.toString()
+    return request(`/shopify/imports${s ? `?${s}` : ''}`)
+  },
+  shopifyImportVendors: () => request('/shopify/import-vendors'),
   qbItemsUrl: () => `${BASE}/quickbooks/items.csv`,
   qbVendorsUrl: () => `${BASE}/quickbooks/vendors.csv`,
   qbCustomersUrl: () => `${BASE}/quickbooks/customers.csv`,

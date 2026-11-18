@@ -56,6 +56,10 @@ def migrate():
             conn.exec_driver_sql("ALTER TABLE items ADD COLUMN trackable BOOLEAN DEFAULT 0")
         if "photo" not in item_cols:
             conn.exec_driver_sql("ALTER TABLE items ADD COLUMN photo BLOB")
+        if "source" not in item_cols:
+            conn.exec_driver_sql("ALTER TABLE items ADD COLUMN source VARCHAR DEFAULT 'manual'")
+        if "source_vendor" not in item_cols:
+            conn.exec_driver_sql("ALTER TABLE items ADD COLUMN source_vendor VARCHAR DEFAULT ''")
         if "max_qty" not in item_cols:
             conn.exec_driver_sql("ALTER TABLE items ADD COLUMN max_qty FLOAT DEFAULT 0.0")
         conn.commit()

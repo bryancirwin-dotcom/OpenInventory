@@ -126,22 +126,27 @@ def shopify_import(dry_run: bool = False, db: Session = Depends(get_db)):
 
             item = db.query(models.Item).filter(models.Item.sku == sku).first()
             was_new = False
+            base_kwargs = dict(
+                name=name,
+                item_type="stock",
+                category=p_type or "",
+                unit=unit,
+                barcode=barcode,
+                unit_price=price,
+                reorder_level=0.0,
+                is_active=True,
+                source="shopify",
+                source_vendor=p_vendor or "",
+            )
             if not item:
-                item = models.Item(
-                    sku=sku, name=name, description="", item_type="stock",
-                    category=p_type or "", unit=unit,
-                    barcode=barcode, unit_cost=0.0, unit_price=price,
-                    reorder_level=0.0, is_active=True,
-                )
+                item = models.Item(sku=sku, description="", unit_cost=0.0, **base_kwargs)
                 db.add(item)
                 db.flush()
                 created.append(sku)
                 was_new = True
             else:
-                item.name = name
-                item.unit_price = price
-                if barcode:
-                    item.barcode = barcode
+                for k, v in base_kwargs.items():
+                    setattr(item, k, v)
                 updated.append(sku)
 
             for lv in inv_by_item.get(inventory_item_id, []):
@@ -204,3 +209,63 @@ def _import_preview(db: Session):
             1 for s in skus if db.query(models.Item).filter(models.Item.sku == s).first() is None
         ),
     }
+
+
+@router.get("/import-vendors")
+def import_vendors(db: Session = Depends(get_db)):
+    """Distinct source vendors for Shopify-imported items, with counts and stock stats."""
+    rows = (db.query(models.Item.source_vendor, models.Item.id)
+            .filter(models.Item.source == "shopify")
+            .all())
+    ids_by_vendor: dict[str, list[int]] = {}
+    for vendor, item_id in rows:
+        ids_by_vendor.setdefault(vendor or "", []).append(item_id)
+
+    out = []
+    for vendor, id_list in ids_by_vendor.items():
+        if not id_list:
+            continue
+        balances = db.query(models.StockBalance).filter(models.StockBalance.item_id.in_(id_list)).all()
+        items = db.query(models.Item).filter(models.Item.id.in_(id_list)).all()
+        cost_by_id = {i.id: i.unit_cost for i in items}
+        total_qty = sum(b.qty for b in balances)
+        total_value = sum(b.qty * cost_by_id.get(b.item_id, 0) for b in balances)
+        out.append({
+            "vendor": vendor,
+            "count": len(id_list),
+            "total_qty": total_qty,
+            "total_value": round(total_value, 2),
+        })
+    return sorted(out, key=lambda v: v["vendor"].lower())
+
+
+@router.get("/imports")
+def shopify_imports(vendor: str = "all", search: str = "", limit: int = 1000,
+                    db: Session = Depends(get_db)):
+    """List Shopify-imported items, optionally filtered by source vendor."""
+    q = db.query(models.Item).filter(models.Item.source == "shopify")
+    if vendor and vendor != "all":
+        q = q.filter(models.Item.source_vendor == vendor)
+    if search:
+        like = f"%{search}%"
+        q = q.filter((models.Item.sku.ilike(like)) |
+                     (models.Item.name.ilike(like)) |
+                     (models.Item.barcode == search))
+    out = []
+    for item in q.order_by(models.Item.sku).limit(limit).all():
+        total = sum(b.qty for b in item.stock)
+        out.append({
+            "id": item.id,
+            "sku": item.sku,
+            "name": item.name,
+            "source_vendor": item.source_vendor,
+            "category": item.category,
+            "unit": item.unit,
+            "barcode": item.barcode,
+            "unit_price": item.unit_price,
+            "unit_cost": item.unit_cost,
+            "on_hand": total,
+            "has_photo": bool(item.photo),
+            "is_active": item.is_active,
+        })
+    return out

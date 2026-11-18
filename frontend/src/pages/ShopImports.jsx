@@ -1,0 +1,143 @@
+import { useEffect, useMemo, useState } from 'react'
+import { api } from '../api.js'
+import { useSortable, SortTh } from '../components/sortable.jsx'
+
+export default function ShopImports({ onNavigate }) {
+  const [vendors, setVendors] = useState(null)
+  const [active, setActive] = useState('all')
+  const [search, setSearch] = useState('')
+  const [rows, setRows] = useState([])
+  const [error, setError] = useState('')
+  const sort = useSortable('sku')
+
+  async function refreshVendors() {
+    try {
+      const v = await api.shopifyImportVendors()
+      setVendors(v)
+      const named = v.filter((x) => x.vendor)
+      const total = v.reduce((a, x) => a + x.count, 0)
+      // auto-pick first populated group if "all" was selected and there's exactly one named vendor
+      if (active === 'all' && named.length === 1) setActive(named[0].vendor)
+      else if (v.length === 0) setActive('all')
+      // keep existing selection if still valid
+      else if (active !== 'all' && !v.some((x) => x.vendor === active || (active === '__uncat__' && x.vendor === ''))) {
+        setActive(v[0]?.vendor ?? 'all')
+      }
+    } catch (e) { setError(e.message) }
+  }
+
+  async function refreshRows() {
+    try {
+      const param = { search }
+      if (active === 'all') param.vendor = 'all'
+      else if (active === '__uncat__') param.vendor = ''
+      else param.vendor = active
+      const d = await api.shopifyImports(param)
+      setRows(d)
+      setError('')
+    } catch (e) { setError(e.message) }
+  }
+
+  useEffect(() => { refreshVendors() }, [])
+  useEffect(() => { refreshRows() }, [active, search])
+
+  const namedVendors = useMemo(() => (vendors ?? []).filter((v) => v.vendor), [vendors])
+  const uncategorized = useMemo(() => (vendors ?? []).find((v) => v.vendor === ''), [vendors])
+  const summary = useMemo(() => {
+    const vs = vendors ?? []
+    return {
+      items: vs.reduce((a, v) => a + v.count, 0),
+      qty: vs.reduce((a, v) => a + v.total_qty, 0),
+      value: vs.reduce((a, v) => a + v.total_value, 0),
+      vendors: namedVendors.length,
+    }
+  }, [vendors, namedVendors.length])
+
+  if (!vendors) return <p className="muted">Loading Shopify imports…</p>
+
+  const totalShopifyItems = summary.items
+
+  return (
+    <div>
+      <h1>Shopify Imports</h1>
+      <p className="subtitle">Finished-goods items imported from your Shopify store — grouped by source vendor</p>
+
+      {error && <div className="error">{error}</div>}
+
+      {totalShopifyItems === 0 ? (
+        <EmptyState />
+      ) : (
+        <>
+          <div className="cards">
+            <div className="card"><div className="label">Imported items</div><div className="value">{summary.items}</div></div>
+            <div className="card"><div className="label">Vendors</div><div className="value">{summary.vendors}</div></div>
+            <div className="card"><div className="label">On hand</div><div className="value">{summary.qty.toLocaleString()}</div></div>
+            <div className="card"><div className="label">Stock value</div><div className="value">${summary.value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div></div>
+          </div>
+
+          <div className="settings-layout">
+            <nav className="settings-nav">
+              <button className={active === 'all' ? 'active' : ''} onClick={() => setActive('all')}>
+                All vendors ({summary.items})
+              </button>
+              {namedVendors.map((v) => (
+                <button key={v.vendor} className={active === v.vendor ? 'active' : ''} onClick={() => setActive(v.vendor)}>
+                  {v.vendor} ({v.count})
+                </button>
+              ))}
+              {uncategorized && uncategorized.count > 0 && (
+                <button className={active === '__uncat__' ? 'active' : ''} onClick={() => setActive('__uncat__')}>
+                  (Unspecified) ({uncategorized.count})
+                </button>
+              )}
+            </nav>
+
+            <div className="settings-body" style={{ padding: 0, overflow: 'auto' }}>
+              <div style={{ padding: 12, display: 'flex', gap: 10, alignItems: 'center', borderBottom: '1px solid var(--border)' }}>
+                <input type="search" style={{ flex: 1 }} placeholder="Search SKU, name, barcode…" value={search} onChange={(e) => setSearch(e.target.value)} />
+                <span className="muted">{rows.length} shown</span>
+              </div>
+              <table>
+                <thead><tr>
+                  <SortTh label="SKU" col="sku" sort={sort} />
+                  <SortTh label="Name" col="name" sort={sort} />
+                  <SortTh label="Category" col="category" sort={sort} />
+                  <SortTh label="On hand" col="on_hand" sort={sort} align="right" />
+                  <SortTh label="Cost" col="unit_cost" sort={sort} align="right" />
+                  <SortTh label="Price" col="unit_price" sort={sort} align="right" />
+                </tr></thead>
+                <tbody>
+                  {sort.sort(rows).map((r) => (
+                    <tr key={r.id}>
+                      <td><button className="linklike" onClick={() => onNavigate?.('partDetail', r.id)}>{r.sku}</button></td>
+                      <td>{r.name}</td>
+                      <td className="muted">{r.category || '—'}</td>
+                      <td className="num">{r.on_hand}</td>
+                      <td className="num">${Number(r.unit_cost).toFixed(2)}</td>
+                      <td className="num">${Number(r.unit_price).toFixed(2)}</td>
+                    </tr>
+                  ))}
+                  {rows.length === 0 && <tr><td colSpan={6} className="muted" style={{ padding: 20, textAlign: 'center' }}>No imported items in this vendor tab — try a different one.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+function EmptyState() {
+  return (
+    <div className="panel" style={{ textAlign: 'center', padding: 40 }}>
+      <div style={{ fontSize: 48, lineHeight: 1 }}>🛒</div>
+      <h2 style={{ marginTop: 12 }}>No Shopify items yet</h2>
+      <p className="muted" style={{ maxWidth: 520, margin: '8px auto 16px' }}>
+        Once you connect Shopify and import finished-goods, they'll appear here — organized by the
+        <strong> source vendor </strong>stored on each product in Shopify (e.g. Tembo Wholesale, PahaQue, VARGO, etc.).
+      </p>
+      <p className="muted" style={{ fontSize: 13 }}>To set it up: <strong>Settings → Shopify</strong> → save your credentials → click <strong>Import from Shopify now</strong>.</p>
+    </div>
+  )
+}

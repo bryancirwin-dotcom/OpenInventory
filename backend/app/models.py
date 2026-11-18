@@ -24,6 +24,8 @@ class Item(Base):
     trackable = Column(Boolean, default=False)
     superseded_by = Column(Integer, ForeignKey("items.id"), nullable=True)
     photo = Column(LargeBinary, nullable=True)
+    source = Column(String, default="manual")        # manual | shopify | ...
+    source_vendor = Column(String, default="")      # e.g. "Tembo Wholesale"
     created_at = Column(DateTime, default=datetime.utcnow)
 
     stock = relationship("StockBalance", back_populates="item", cascade="all, delete-orphan")
