@@ -254,3 +254,12 @@ class BuildOutput(Base):
 
     production_order = relationship("ProductionOrder", back_populates="outputs")
     item = relationship("Item")
+
+
+class ShopifyLocation(Base):
+    __tablename__ = "shopify_locations"
+    id = Column(Integer, primary_key=True)
+    shopify_location_id = Column(String, unique=True, nullable=False)
+    shopify_location_name = Column(String, default="")
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=True)
+    last_synced_at = Column(DateTime, nullable=True)
