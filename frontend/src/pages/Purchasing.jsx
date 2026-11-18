@@ -5,6 +5,7 @@ import { useSortable, SortTh } from '../components/sortable.jsx'
 
 const money = (n) => `$${Number(n || 0).toFixed(2)}`
 const TERM_PRESETS = ['Net 30', 'Net 45', 'Net 60', 'Net 90', 'Due on receipt']
+const emptyCatalogForm = { item_id: '', vendor_part_number: '', unit_cost: 0, lead_time_days: 0, is_preferred: false }
 const termOptions = (current) => TERM_PRESETS.includes(current) ? TERM_PRESETS : [...TERM_PRESETS, current]
 
 export default function Purchasing({ onNavigate }) {
@@ -27,6 +28,11 @@ export default function Purchasing({ onNavigate }) {
   const [notice, setNotice] = useState('')
 
   const [creating, setCreating] = useState(false)          // PO draft {vendor_id, note, lines:[{item_id, qty_ordered, unit_cost}]}
+  const [catalogVendor, setCatalogVendor] = useState(null)  // vendor whose catalog is being managed
+  const [catalogParts, setCatalogParts] = useState([])
+  const [catalogForm, setCatalogForm] = useState(null)      // add/edit form state
+  const [catalogBusy, setCatalogBusy] = useState(false)
+  const [vendorCatalog, setVendorCatalog] = useState({})    // {vendorId: {item_id: unit_cost}}
   const [receiving, setReceiving] = useState(null)         // po being received + warehouse_id
   const [receiptQtys, setReceiptQtys] = useState({})        // {line_id: string qty}
   const [receivingWh, setReceivingWh] = useState('')
@@ -42,6 +48,63 @@ export default function Purchasing({ onNavigate }) {
 
   useEffect(() => { refresh() }, [])
 
+  async function ensureVendorCatalog(vendorId) {
+    if (!vendorId) return
+    if (vendorCatalog[vendorId]) return
+    try {
+      const rows = await api.listVendorParts(vendorId)
+      setVendorCatalog((c) => ({ ...c, [vendorId]: Object.fromEntries(rows.map((r) => [r.item_id, r.unit_cost])) }))
+    } catch { /* non-fatal */ }
+  }
+
+  function catalogCost(vendorId, itemId) {
+    return vendorCatalog[vendorId]?.[itemId]
+  }
+
+  async function openCatalog(vendor) {
+    setFormError('')
+    setCatalogVendor(vendor)
+    setCatalogForm(null)
+    try {
+      setCatalogParts(await api.listVendorParts(vendor.id))
+    } catch (e) { setFormError(e.message) }
+  }
+
+  async function saveCatalogEntry() {
+    if (!catalogForm || !catalogVendor) return
+    setCatalogBusy(true)
+    setFormError('')
+    try {
+      const payload = {
+        item_id: Number(catalogForm.item_id),
+        vendor_part_number: catalogForm.vendor_part_number.trim(),
+        unit_cost: Number(catalogForm.unit_cost) || 0,
+        lead_time_days: Number(catalogForm.lead_time_days) || 0,
+        is_preferred: !!catalogForm.is_preferred,
+      }
+      if (catalogForm.id) await api.updateVendorPart(catalogVendor.id, catalogForm.id, payload)
+      else await api.addVendorPart(catalogVendor.id, payload)
+      setCatalogForm(null)
+      setCatalogParts(await api.listVendorParts(catalogVendor.id))
+      setVendorCatalog((c) => { const next = { ...c }; delete next[catalogVendor.id]; return next })
+      setNotice('Vendor catalog saved.')
+    } catch (e) { setFormError(e.message) } finally { setCatalogBusy(false) }
+  }
+
+  async function removeCatalogEntry(partId) {
+    if (!confirm('Remove this part from the vendor catalog?')) return
+    setFormError('')
+    try {
+      await api.deleteVendorPart(catalogVendor.id, partId)
+      setCatalogParts(await api.listVendorParts(catalogVendor.id))
+      setVendorCatalog((c) => {
+        const next = { ...c }
+        delete next[catalogVendor.id]
+        return next
+      })
+    } catch (e) { setFormError(e.message) }
+  }
+
   async function openPO(poId) {
     setFormError('')
     try {
@@ -49,6 +112,7 @@ export default function Purchasing({ onNavigate }) {
       setViewingPO(p)
       setShowPdf(false)
       setPoMode('view')
+      ensureVendorCatalog(p.vendor_id)
       setPoEdit({ vendor_id: p.vendor_id, terms: p.terms, required_date: p.required_date, promised_date: p.promised_date, note: p.note })
       setPoLinesEdit(p.lines.map((l) => ({
         key: `l${l.id}`, item_id: l.item_id, qty_ordered: l.qty_ordered, unit_cost: l.unit_cost,
@@ -116,7 +180,9 @@ export default function Purchasing({ onNavigate }) {
 
   function startCreate() {
     setFormError('')
-    setCreating({ vendor_id: vendors[0]?.id ?? '', note: '', terms: 'Net 30', required_date: '', promised_date: '', lines: [{ item_id: items[0]?.id ?? '', qty_ordered: 1, unit_cost: items[0]?.unit_cost ?? 0 }] })
+    const firstVendorId = vendors[0]?.id ?? ''
+    ensureVendorCatalog(firstVendorId)
+    setCreating({ vendor_id: firstVendorId, note: '', terms: 'Net 30', required_date: '', promised_date: '', lines: [{ item_id: items[0]?.id ?? '', qty_ordered: 1, unit_cost: items[0]?.unit_cost ?? 0 }] })
   }
 
   async function submitPO() {
@@ -268,10 +334,17 @@ export default function Purchasing({ onNavigate }) {
                 <SortTh label="Contact" col="contact" sort={vendorSort} />
                 <SortTh label="Email" col="email" sort={vendorSort} />
                 <SortTh label="Phone" col="phone" sort={vendorSort} />
+                <th></th>
               </tr></thead>
               <tbody>
-                {vendorSort.sort(vendors).map((v) => <tr key={v.id}><td><strong>{v.name}</strong></td><td>{v.contact}</td><td>{v.email}</td><td>{v.phone}</td></tr>)}
-                {vendors.length === 0 && <tr><td colSpan={4} className="muted" style={{ padding: 20, textAlign: 'center' }}>No vendors yet.</td></tr>}
+                {vendorSort.sort(vendors).map((v) => (
+                  <tr key={v.id}>
+                    <td><strong>{v.name}</strong></td>
+                    <td>{v.contact}</td><td>{v.email}</td><td>{v.phone}</td>
+                    <td><button className="btn small secondary" onClick={() => openCatalog(v)}>Catalog</button></td>
+                  </tr>
+                ))}
+                {vendors.length === 0 && <tr><td colSpan={5} className="muted" style={{ padding: 20, textAlign: 'center' }}>No vendors yet.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -284,7 +357,7 @@ export default function Purchasing({ onNavigate }) {
             <button className="btn" onClick={submitPO}>Create PO</button></>}>
           {formError && <div className="error">{formError}</div>}
           <div className="form-row"><label>Vendor *</label>
-            <select style={{ width: '100%' }} value={creating.vendor_id} onChange={(e) => setCreating({ ...creating, vendor_id: e.target.value })}>
+            <select style={{ width: '100%' }} value={creating.vendor_id} onChange={(e) => { ensureVendorCatalog(e.target.value); setCreating({ ...creating, vendor_id: e.target.value }) }}>
               {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
             </select>
           </div>
@@ -301,7 +374,8 @@ export default function Purchasing({ onNavigate }) {
           {creating.lines.map((line, idx) => (
             <div key={idx} className="form-grid" style={{ marginBottom: 6, alignItems: 'end' }}>
               <div><select value={line.item_id} onChange={(e) => {
-                const lines = [...creating.lines]; lines[idx] = { ...line, item_id: e.target.value, unit_cost: items.find((i) => i.id === Number(e.target.value))?.unit_cost ?? 0 }; setCreating({ ...creating, lines })
+                const it = items.find((i) => i.id === Number(e.target.value))
+                const lines = [...creating.lines]; lines[idx] = { ...line, item_id: e.target.value, unit_cost: catalogCost(creating.vendor_id, it?.id) ?? it?.unit_cost ?? 0 }; setCreating({ ...creating, lines })
               }}>{items.map((i) => <option key={i.id} value={i.id}>{i.sku} — {i.name}</option>)}</select></div>
               <div><input type="number" min="0" step="any" placeholder="Qty" value={line.qty_ordered} onChange={(e) => { const lines = [...creating.lines]; lines[idx] = { ...line, qty_ordered: e.target.value }; setCreating({ ...creating, lines }) }} /></div>
               <div><input type="number" min="0" step="0.01" placeholder="Unit cost" value={line.unit_cost} onChange={(e) => { const lines = [...creating.lines]; lines[idx] = { ...line, unit_cost: e.target.value }; setCreating({ ...creating, lines }) }} /></div>
@@ -336,7 +410,7 @@ export default function Purchasing({ onNavigate }) {
           )}
           <div className="detail-grid">
             <div style={{ gridColumn: '1 / -1' }}><label>Vendor *</label>
-              <select style={{ width: '100%' }} value={poEdit?.vendor_id ?? ''} onChange={(e) => setPoEdit({ ...poEdit, vendor_id: e.target.value })}>
+              <select style={{ width: '100%' }} value={poEdit?.vendor_id ?? ''} onChange={(e) => { ensureVendorCatalog(e.target.value); setPoEdit({ ...poEdit, vendor_id: e.target.value }) }}>
                 {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
               </select>
             </div>
@@ -363,7 +437,7 @@ export default function Purchasing({ onNavigate }) {
                         disabled={Number(l.qty_received) > 0}
                         onChange={(e) => {
                           const it = items.find((i) => i.id === Number(e.target.value))
-                          setPoLine(l.key, { item_id: e.target.value, sku: it?.sku ?? '', item_name: it?.name ?? '', unit_cost: l.unit_cost || it?.unit_cost || 0 })
+                          setPoLine(l.key, { item_id: e.target.value, sku: it?.sku ?? '', item_name: it?.name ?? '', unit_cost: catalogCost(poEdit?.vendor_id, it?.id) ?? l.unit_cost ?? it?.unit_cost ?? 0 })
                         }}>
                         {items.map((i) => <option key={i.id} value={i.id}>{i.sku} — {i.name}</option>)}
                       </select>
@@ -440,6 +514,60 @@ export default function Purchasing({ onNavigate }) {
           </div>
           </>
         )}
+        </Modal>
+      )}
+
+      {catalogVendor && (
+        <Modal title={`Vendor catalog — ${catalogVendor.name}`} onClose={() => setCatalogVendor(null)} size="wide"
+          footer={<button className="btn secondary" onClick={() => setCatalogVendor(null)}>Close</button>}>
+          {formError && <div className="error">{formError}</div>}
+
+          <div className="panel" style={{ marginTop: 0 }}>
+            <h2>{catalogForm?.id ? 'Edit catalog entry' : 'Add part to this vendor'}</h2>
+            <div className="form-grid">
+              <div style={{ gridColumn: '1 / -1' }}><label>Item *</label>
+                <select style={{ width: '100%' }} value={catalogForm?.item_id ?? ''} onChange={(e) => setCatalogForm({ ...(catalogForm ?? emptyCatalogForm), item_id: e.target.value })}>
+                  <option value="">Pick an item…</option>
+                  {items.map((i) => <option key={i.id} value={i.id}>{i.sku} — {i.name}</option>)}
+                </select>
+              </div>
+              <div><label>Vendor part #</label><input value={catalogForm?.vendor_part_number ?? ''} onChange={(e) => setCatalogForm({ ...(catalogForm ?? emptyCatalogForm), vendor_part_number: e.target.value })} /></div>
+              <div><label>Unit cost ($)</label><input type="number" step="0.01" min="0" value={catalogForm?.unit_cost ?? 0} onChange={(e) => setCatalogForm({ ...(catalogForm ?? emptyCatalogForm), unit_cost: e.target.value })} /></div>
+              <div><label>Lead time (days)</label><input type="number" min="0" step="1" value={catalogForm?.lead_time_days ?? 0} onChange={(e) => setCatalogForm({ ...(catalogForm ?? emptyCatalogForm), lead_time_days: e.target.value })} /></div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingTop: 18 }}>
+                <input type="checkbox" id="pref" checked={!!catalogForm?.is_preferred} onChange={(e) => setCatalogForm({ ...(catalogForm ?? emptyCatalogForm), is_preferred: e.target.checked })} />
+                <label htmlFor="pref" style={{ margin: 0 }}>Preferred vendor for this item</label>
+              </div>
+            </div>
+            <div className="btn-row">
+              <button className="btn" disabled={!catalogForm?.item_id || catalogBusy} onClick={saveCatalogEntry}>
+                {catalogBusy ? 'Saving…' : (catalogForm?.id ? 'Save changes' : 'Add to catalog')}
+              </button>
+              {catalogForm && <button className="btn secondary" onClick={() => setCatalogForm(null)}>Clear form</button>}
+            </div>
+          </div>
+
+          <div className="panel" style={{ padding: 0, overflow: 'auto' }}>
+            <table>
+              <thead><tr><th>SKU</th><th>Part #</th><th className="num">Cost</th><th className="num">Lead (days)</th><th>Preferred</th><th></th></tr></thead>
+              <tbody>
+                {catalogParts.map((p) => (
+                  <tr key={p.id}>
+                    <td><button className="linklike" onClick={() => onNavigate?.('partDetail', p.item_id)}>{p.sku}</button></td>
+                    <td>{p.vendor_part_number || <span className="muted">—</span>}</td>
+                    <td className="num">${Number(p.unit_cost).toFixed(2)}</td>
+                    <td className="num">{p.lead_time_days}</td>
+                    <td>{p.is_preferred ? <span className="badge green">preferred</span> : ''}</td>
+                    <td className="btn-row" style={{ flexWrap: 'nowrap' }}>
+                      <button className="btn small secondary" onClick={() => setCatalogForm({ ...p })}>Edit</button>
+                      <button className="btn small danger" onClick={() => removeCatalogEntry(p.id)}>✕</button>
+                    </td>
+                  </tr>
+                ))}
+                {catalogParts.length === 0 && <tr><td colSpan={6} className="muted" style={{ padding: 20, textAlign: 'center' }}>No parts in this vendor's catalog yet.</td></tr>}
+              </tbody>
+            </table>
+          </div>
         </Modal>
       )}
 

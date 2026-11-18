@@ -74,6 +74,21 @@ class Vendor(Base):
     address = Column(Text, default="")
 
 
+class VendorPart(Base):
+    __tablename__ = "vendor_parts"
+    id = Column(Integer, primary_key=True, index=True)
+    vendor_id = Column(Integer, ForeignKey("vendors.id", ondelete="CASCADE"), nullable=False)
+    item_id = Column(Integer, ForeignKey("items.id"), nullable=False)
+    vendor_part_number = Column(String, default="")
+    unit_cost = Column(Float, default=0.0)
+    lead_time_days = Column(Integer, default=0)
+    is_preferred = Column(Boolean, default=False)
+    __table_args__ = (UniqueConstraint("vendor_id", "item_id", name="uq_vendor_item"),)
+
+    vendor = relationship("Vendor")
+    item = relationship("Item")
+
+
 class Customer(Base):
     __tablename__ = "customers"
     id = Column(Integer, primary_key=True, index=True)

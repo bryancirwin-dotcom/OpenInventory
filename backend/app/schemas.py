@@ -102,6 +102,22 @@ class CustomerOut(CustomerIn):
     id: int
 
 
+class VendorPartIn(BaseModel):
+    item_id: int
+    vendor_part_number: str = ""
+    unit_cost: float = 0.0
+    lead_time_days: int = 0
+    is_preferred: bool = False
+
+
+class VendorPartOut(VendorPartIn):
+    id: int
+    vendor_id: int
+    sku: Optional[str] = None
+    name: Optional[str] = None
+    unit: str = "ea"
+
+
 class POLineIn(BaseModel):
     item_id: int
     qty_ordered: float

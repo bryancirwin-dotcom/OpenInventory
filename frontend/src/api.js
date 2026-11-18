@@ -59,6 +59,10 @@ export const api = {
   },
 
   listVendors: () => request('/vendors'),
+  listVendorParts: (vendorId) => request(`/vendors/${vendorId}/parts`),
+  addVendorPart: (vendorId, body) => request(`/vendors/${vendorId}/parts`, { method: 'POST', body }),
+  updateVendorPart: (vendorId, partId, body) => request(`/vendors/${vendorId}/parts/${partId}`, { method: 'PUT', body }),
+  deleteVendorPart: (vendorId, partId) => request(`/vendors/${vendorId}/parts/${partId}`, { method: 'DELETE' }),
   createVendor: (v) => request('/vendors', { method: 'POST', body: v }),
   listCustomers: () => request('/customers'),
   createCustomer: (c) => request('/customers', { method: 'POST', body: c }),
