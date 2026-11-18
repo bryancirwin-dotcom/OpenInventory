@@ -65,6 +65,7 @@ export const api = {
 
   listPOs: () => request('/purchase-orders'),
   listSuggestions: () => request('/purchase-suggestions'),
+  mrpRequirements: () => request('/mrp/requirements'),
   getPO: (id) => request(`/purchase-orders/${id}`),
   updatePO: (id, body) => request(`/purchase-orders/${id}`, { method: 'PUT', body }),
   emailPO: (id) => request(`/purchase-orders/${id}/email`, { method: 'POST' }),
