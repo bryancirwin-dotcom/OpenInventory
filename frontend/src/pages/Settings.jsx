@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../api.js'
 
-const GROUP_ORDER = ['Company', 'Email', 'Shopify', 'Inventory', 'Images', 'QuickBooks', 'Features', 'Maintenance']
+const GROUP_ORDER = ['Company', 'Email', 'Shopify', 'Inventory', 'Images', 'QuickBooks', 'Branding', 'Features', 'Maintenance']
 
 export default function Settings() {
   const [data, setData] = useState(null)
@@ -13,6 +13,10 @@ export default function Settings() {
   const [error, setError] = useState('')
   const [backups, setBackups] = useState(null)
   const [backupBusy, setBackupBusy] = useState(false)
+  const [branding, setBranding] = useState(null)
+  const [logoUrl, setLogoUrl] = useState('')
+  const [logoBusy, setLogoBusy] = useState(false)
+  const [logoError, setLogoError] = useState('')
 
   async function refresh() {
     try {
@@ -26,14 +30,58 @@ export default function Settings() {
 
   useEffect(() => { refresh() }, [])
   useEffect(() => { if (activeGroup === 'Maintenance') loadBackups() }, [activeGroup])
+  useEffect(() => { if (activeGroup === 'Branding') loadBranding() }, [activeGroup])
 
   async function loadBackups() {
     try { setBackups(await api.getBackups()) } catch (e) { setError(e.message) }
   }
 
+  async function loadBranding() {
+    try { setBranding(await api.getBranding()) } catch (e) { setLogoError(e.message) }
+  }
+
+  async function uploadLogo(file) {
+    if (!file) return
+    setLogoBusy(true)
+    setLogoError('')
+    try {
+      const b = await api.uploadLogo(file)
+      setBranding(b)
+      window.dispatchEvent(new Event('branding-changed'))
+      setNotice('Logo updated.')
+    } catch (e) { setLogoError(e.message) } finally { setLogoBusy(false) }
+  }
+
+  async function fetchLogoFromUrl() {
+    const url = logoUrl.trim()
+    if (!/^https?:\/\//i.test(url)) { setLogoError('URL must start with http:// or https://'); return }
+    setLogoBusy(true)
+    setLogoError('')
+    try {
+      const b = await api.logoFromUrl(url)
+      setBranding(b)
+      setLogoUrl('')
+      window.dispatchEvent(new Event('branding-changed'))
+      setNotice('Logo updated.')
+    } catch (e) { setLogoError(e.message) } finally { setLogoBusy(false) }
+  }
+
+  async function resetLogo() {
+    if (!confirm('Remove the custom logo and restore the default branding?')) return
+    setLogoBusy(true)
+    setLogoError('')
+    try {
+      await api.deleteLogo()
+      await loadBranding()
+      window.dispatchEvent(new Event('branding-changed'))
+      setNotice('Custom logo removed — default branding restored.')
+    } catch (e) { setLogoError(e.message) } finally { setLogoBusy(false) }
+  }
+
   const groups = useMemo(() => {
     if (!data) return []
-    return GROUP_ORDER.filter((g) => data.catalog.some((c) => c.group === g))
+    // Branding is a fully custom tab (upload/URL/preview) — no catalog entries
+    return GROUP_ORDER.filter((g) => g === 'Branding' || data.catalog.some((c) => c.group === g))
   }, [data])
 
   const fields = useMemo(() => {
@@ -122,6 +170,63 @@ export default function Settings() {
           )}
           {activeGroup === 'QuickBooks' && (
             <p className="muted" style={{ marginTop: 0 }}>Account names written into the QuickBooks Items CSV, and whether service items are included. Download the CSVs from Settings → Maintenance → Exports.</p>
+          )}
+          {activeGroup === 'Branding' && (
+            <p className="muted" style={{ marginTop: 0 }}>Upload a logo (or point at one on the web) to replace the built-in OpenInventory wordmark in the sidebar. Stored on your server, never in the container image. PNG, SVG or JPEG, max 2 MB.</p>
+          )}
+
+          {activeGroup === 'Branding' && (
+            <>
+              <div className="branding-preview">
+                {branding === null ? (
+                  <p className="muted">Loading…</p>
+                ) : branding.custom ? (
+                  <>
+                    <img src={branding.url} alt="Custom logo preview" />
+                    <p className="muted" style={{ marginBottom: 0 }}>Current custom logo ({branding.type.toUpperCase()})</p>
+                  </>
+                ) : (
+                  <>
+                    <div className="wordmark">OpenInventory<small>open-source stock control</small></div>
+                    <p className="muted" style={{ marginBottom: 0 }}>No custom logo set — the built-in wordmark is used everywhere.</p>
+                  </>
+                )}
+              </div>
+
+              <div className="btn-row">
+                <label className="btn secondary" style={{ margin: 0, cursor: logoBusy ? 'wait' : 'pointer' }}>
+                  {logoBusy ? 'Working…' : (branding?.custom ? 'Replace logo…' : 'Upload logo…')}
+                  <input type="file" accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml" style={{ display: 'none' }} disabled={logoBusy}
+                    onChange={(e) => { uploadLogo(e.target.files?.[0]); e.target.value = '' }} />
+                </label>
+                {branding?.custom && (
+                  <button className="btn small danger" disabled={logoBusy} onClick={resetLogo}>Reset to default</button>
+                )}
+              </div>
+              <p className="muted" style={{ fontSize: 12, marginTop: 6 }}>PNG, SVG or JPEG · max 2 MB · transparent PNG recommended.</p>
+
+              <div className="url-fetch-row" style={{ display: 'flex', gap: 6, marginTop: 14 }}>
+                <input
+                  type="url"
+                  placeholder="…or paste an image URL (your CDN, website, GitHub…)"
+                  value={logoUrl}
+                  disabled={logoBusy}
+                  onChange={(e) => setLogoUrl(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); fetchLogoFromUrl() } }}
+                  style={{ flex: 1 }}
+                />
+                <button className="btn small secondary" disabled={logoBusy || !logoUrl.trim()} onClick={fetchLogoFromUrl}>
+                  {logoBusy ? 'Working…' : 'Fetch'}
+                </button>
+              </div>
+              {logoError && <div className="error" style={{ marginTop: 8 }}>{logoError}</div>}
+
+              <p className="muted" style={{ fontSize: 12, marginTop: 14, marginBottom: 0 }}>
+                Your logo is stored on the server (next to the database / in the /data volume) and is never baked into the container image.
+                It appears in the sidebar and browser tab icon. PDF letterheads use the custom logo only when it is a PNG or JPEG — SVGs can't be drawn into PDFs, so those fall back to the built-in letterhead.
+                <strong> Reset to default</strong> deletes the stored file and restores the built-in branding everywhere.
+              </p>
+            </>
           )}
 
           {fields.map((field) => {

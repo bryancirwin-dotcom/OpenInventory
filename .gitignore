@@ -15,6 +15,7 @@ frontend/dist/
 docker-compose.installer.yml
 install.log
 data/
+branding/
 
 # Editors / OS
 .idea/

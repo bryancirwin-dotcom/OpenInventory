@@ -53,6 +53,7 @@ or documentation.
    - [QuickBooks](#quickbooks)
    - [Features](#features)
    - [Maintenance](#maintenance)
+   - [Branding](#branding)
    - [How secrets are stored](#how-secrets-are-stored)
    - [Test buttons](#test-buttons)
 6. [QuickBooks and CSV exports](#quickbooks-and-csv-exports)
@@ -496,6 +497,27 @@ downloads for Items, Vendors, Customers, Open POs, Open SOs) and the
 **Backups** panel (see [Backup](#backup-and-restore)): Download database,
 Backup now, per-backup Restore/Delete, and a live list.
 
+### Branding
+
+Replace the built-in **OpenInventory** wordmark that appears in the sidebar
+(and in the browser tab icon) with your own logo, or revert at any time.
+
+- **Upload logo** — PNG, SVG or JPEG, max 2 MB (validated by content, not by
+  file extension; SVGs containing scripts, `foreignObject`, event handlers or
+  external hrefs are rejected outright)
+- **Fetch from URL** — same validation after download (≤ 2 MB, must be an
+  image); supported http/https
+- **Preview** — shows the currently active logo (or the built-in wordmark
+  when none is set)
+- **Reset to default** — deletes the stored file and restores the built-in
+  branding everywhere
+
+The logo file lives in your data directory (`/data/branding/logo.<ext>` in
+Docker; the directory holding the SQLite file in development) — never in the
+container image. PDF letterheads render the custom logo only when it is a
+PNG or JPEG (reports can't draw SVGs); SVG logos fall back to the built-in
+letterhead for POs.
+
 ### How secrets are stored
 
 Secrets (`smtp_password`, `shopify_client_secret`, `shopify_access_token`)
@@ -648,6 +670,7 @@ data directory").
 | **Stock negative errors** | By design: `apply_stock()` refuses negative balances. Create an adjustment to correct the count, with a write-off reason if negative. |
 | **Restore fails "not a valid SQLite database"** | The file failed `integrity_check` or lacks required tables — pick another backup. |
 | **Installer can't write log** | `install.sh` falls back to console-only when `installer/` is read-only. |
+| **Custom logo doesn't change** | The logo URL is versioned (`?v=<timestamp>`), so browsers pick up changes immediately — hard-refresh anyway. If uploads succeed but the sidebar still shows the wordmark, the Branding tab preview is the source of truth. |
 
 **Where the logs live:** installer → `installer/install.log`; container →
 `docker logs openinventory-openinventory-1` (compose project name

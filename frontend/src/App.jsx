@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useEffect } from 'react'
+import { api } from './api.js'
 import Dashboard from './pages/Dashboard.jsx'
 import Items from './pages/Items.jsx'
 import PartDetail from './pages/PartDetail.jsx'
@@ -38,12 +40,37 @@ const PAGES = [
 
 export default function App() {
   const [route, setRoute] = useState({ page: 'dashboard', param: null })
+  const [branding, setBranding] = useState({ custom: false, url: '' })
   const onNavigate = (page, param = null) => setRoute({ page, param })
+
+  useEffect(() => {
+    const load = () => api.getBranding().then(setBranding).catch(() => setBranding({ custom: false, url: '' }))
+    load()
+    window.addEventListener('branding-changed', load)
+    return () => window.removeEventListener('branding-changed', load)
+  }, [])
+
+  // keep the favicon in sync with a custom logo
+  useEffect(() => {
+    let link = document.querySelector('link[rel="icon"]#branding-icon')
+    if (branding?.custom && branding?.url) {
+      if (!link) {
+        link = document.createElement('link')
+        link.rel = 'icon'
+        link.id = 'branding-icon'
+        document.head.appendChild(link)
+      }
+      link.href = branding.url
+      link.type = branding.type === 'svg' ? 'image/svg+xml' : `image/${branding.type}`
+    } else if (link) {
+      link.remove()
+    }
+  }, [branding])
 
   if (route.page === 'partDetail') {
     return (
       <div className="layout">
-        <Nav route={route} onNavigate={onNavigate} />
+        <Nav route={route} onNavigate={onNavigate} branding={branding} />
         <main className="content"><PartDetail itemId={route.param} onNavigate={onNavigate} /></main>
       </div>
     )
@@ -54,7 +81,7 @@ export default function App() {
 
   return (
     <div className="layout">
-      <Nav route={route} onNavigate={onNavigate} />
+      <Nav route={route} onNavigate={onNavigate} branding={branding} />
       <main className="content">
         <Active onNavigate={onNavigate} param={route.param} />
       </main>
@@ -62,10 +89,16 @@ export default function App() {
   )
 }
 
-function Nav({ route, onNavigate }) {
+function Nav({ route, onNavigate, branding }) {
   return (
     <aside className="sidebar">
-      <div className="brand">OpenInventory<small>open-source stock control</small></div>
+      {branding?.custom && branding?.url ? (
+        <div className="brand brand-custom" title="Custom logo (Settings → Branding)">
+          <img className="brand-logo" src={branding.url} alt="Company logo" />
+        </div>
+      ) : (
+        <div className="brand">OpenInventory<small>open-source stock control</small></div>
+      )}
       <nav className="nav">
         {PAGES.map((p) => (
           <button key={p.id} className={p.id === route.page ? 'active' : ''} onClick={() => onNavigate(p.id)}>

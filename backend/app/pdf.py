@@ -18,6 +18,18 @@ GREY = colors.HexColor("#6B7280")
 ASSETS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "assets")
 LOGO = os.path.join(ASSETS, "logo.png")
 
+
+def _logo_path() -> str:
+    """Custom logo if one is uploaded (PNG/JPEG only — reportlab can't draw SVG); else the default asset."""
+    try:
+        from .routers.branding import custom_logo_path
+        custom = custom_logo_path((".png", ".jpg", ".jpeg"))
+        if custom:
+            return custom
+    except Exception:
+        pass
+    return LOGO
+
 DEFAULT_COMPANY = {
     "name": "OpenInventory",
     "address_lines": [],
@@ -81,9 +93,10 @@ def generate_po_pdf(po, lines, vendor_name, vendor_contact=None, vendor_email=No
 
     # ---------- Header: logo + company block ----------
     header_cells = []
-    if os.path.exists(LOGO):
+    logo_path = _logo_path()
+    if os.path.exists(logo_path):
         try:
-            img = Image(LOGO)
+            img = Image(logo_path)
             ratio = img.imageHeight / img.imageWidth
             img.drawWidth = 1.9 * inch
             img.drawHeight = 1.9 * inch * ratio

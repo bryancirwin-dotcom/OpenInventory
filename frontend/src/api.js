@@ -106,6 +106,18 @@ export const api = {
   reportProductionCost: () => request('/reports/production-cost'),
   reportStockAging: () => request('/reports/stock-aging'),
   reportScorecard: () => request('/reports/scorecard'),
+  uploadLogo: (file) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return fetch(`${BASE}/settings/branding/logo`, { method: 'POST', body: fd }).then(async (res) => {
+      if (!res.ok) { let detail = res.statusText; try { detail = (await res.json()).detail ?? detail } catch { } throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail)) }
+      return res.json()
+    })
+  },
+  logoFromUrl: (url) => request('/settings/branding/logo-from-url', { method: 'POST', body: { url } }),
+  getBranding: () => request('/settings/branding'),
+  deleteLogo: () => request('/settings/branding/logo', { method: 'DELETE' }),
+
   getBackups: () => request('/settings/backups'),
   runBackup: () => request('/settings/backup/run', { method: 'POST' }),
   restoreBackup: (name) => request('/settings/backup/restore', { method: 'POST', body: { name } }),

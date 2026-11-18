@@ -122,7 +122,7 @@ CATALOG: list[dict[str, Any]] = [
     {"key": "backup_on_start",      "group": "Maintenance", "type": "bool", "label": "Auto-backup on container start", "default": "true", "help": "Create/refresh a timestamped backup in /data/backups each time the app starts, if one doesn't already exist for today."},
 ]
 
-GROUPS = ["Company", "Email", "Shopify", "Inventory", "Images", "QuickBooks", "Features", "Maintenance"]
+GROUPS = ["Company", "Email", "Shopify", "Inventory", "Images", "QuickBooks", "Branding", "Features", "Maintenance"]
 
 
 def catalog() -> list[dict]:

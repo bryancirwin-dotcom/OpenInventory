@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from .database import engine, Base, migrate, SessionLocal, DATABASE_URL
 from .routers import (
     items, warehouses, stock, parties, purchasing, sales,
-    manufacturing, production, dashboard, suggestions, mrp, vendor_parts, qbexport, reports_hub, shopify, settings,
+    manufacturing, production, dashboard, suggestions, mrp, vendor_parts, qbexport, reports_hub, shopify, settings, branding,
 )
 
 Base.metadata.create_all(bind=engine)
@@ -61,7 +61,7 @@ for r in (items.router, warehouses.router, stock.router, parties.router,
           purchasing.router, sales.router, manufacturing.router,
           production.router, dashboard.router, suggestions.router,
           mrp.router, vendor_parts.router, qbexport.router, reports_hub.router,
-          shopify.router, settings.router):
+          shopify.router, settings.router, branding.router):
     app.include_router(r)
 
 
