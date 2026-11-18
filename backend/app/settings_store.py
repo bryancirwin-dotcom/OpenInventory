@@ -73,11 +73,11 @@ def get_all(db) -> dict[str, str]:
 
 CATALOG: list[dict[str, Any]] = [
     # ---- Company ----
-    {"key": "company_name",    "group": "Company", "type": "text", "label": "Company name", "default": "Muddy River Outdoors", "help": "Shown on PO letterhead, PDFs, and print templates."},
-    {"key": "company_contact", "group": "Company", "type": "text", "label": "Contact person", "default": "", "help": "Person listed on outgoing POs (e.g. Rob Reeve). Leave blank to omit."},
-    {"key": "company_address","group": "Company", "type": "textarea", "label": "Address", "default": "201 North Pleasant Street\nEdinburgh, IN 46124", "help": "Street / city / state / zip."},
+    {"key": "company_name",    "group": "Company", "type": "text", "label": "Company name", "default": "OpenInventory", "help": "Shown on PO letterhead, PDFs, and print templates."},
+    {"key": "company_contact", "group": "Company", "type": "text", "label": "Contact person", "default": "", "help": "Person listed on outgoing POs (e.g. Jane Doe). Leave blank to omit."},
+    {"key": "company_address","group": "Company", "type": "textarea", "label": "Address", "default": "123 Main Street\nSpringfield, IL 62701", "help": "Street / city / state / zip."},
     {"key": "company_phone",  "group": "Company", "type": "text", "label": "Phone", "default": "", "help": "Optional; shown on PDFs and POs."},
-    {"key": "company_email",  "group": "Company", "type": "text", "label": "Contact email", "default": "ap@muddy-river.com", "help": "Email for vendor correspondence. Used on POs."},
+    {"key": "company_email",  "group": "Company", "type": "text", "label": "Contact email", "default": "", "help": "Email for vendor correspondence. Used on POs."},
 
     # ---- Email / SMTP ----
     {"key": "smtp_host",      "group": "Email",   "type": "text", "label": "SMTP host", "default": "smtp.office365.com", "help": "e.g. smtp.office365.com, smtp.gmail.com, mail.yourdomain.com"},
@@ -85,11 +85,11 @@ CATALOG: list[dict[str, Any]] = [
     {"key": "smtp_user",      "group": "Email",   "type": "text", "label": "SMTP user", "default": "", "help": "Usually your full email address."},
     {"key": "smtp_password",  "group": "Email",   "type": "password", "label": "SMTP password", "default": "", "secret": True, "help": "Leave blank to keep the existing one. Only needed if changing."},
     {"key": "smtp_from",      "group": "Email",   "type": "text", "label": "From address", "default": "", "help": "What recipients see as the sender. Usually the same as SMTP user."},
-    {"key": "smtp_from_name", "group": "Email",   "type": "text", "label": "From name", "default": "Muddy River Outdoors", "help": "What recipients see as the display name."},
+    {"key": "smtp_from_name", "group": "Email",   "type": "text", "label": "From name", "default": "OpenInventory", "help": "What recipients see as the display name."},
     {"key": "smtp_use_tls",   "group": "Email",   "type": "bool", "label": "Use STARTTLS", "default": "true", "help": "Recommended for Office 365 and Gmail. Turn off only for plaintext relays on a trusted LAN."},
 
     # ---- Shopify ----
-    {"key": "shopify_shop",         "group": "Shopify", "type": "text",     "label": "Shop (myshopify.com domain)", "default": "", "help": "e.g. 1ubskr-g1.myshopify.com — not your public domain."},
+    {"key": "shopify_shop",         "group": "Shopify", "type": "text",     "label": "Shop (myshopify.com domain)", "default": "", "help": "e.g. your-store.myshopify.com — not your public domain."},
     {"key": "shopify_api_version",  "group": "Shopify", "type": "text",     "label": "Admin API version", "default": "2025-10", "help": "Leave blank for default (2025-10)."},
     {"key": "shopify_client_id",    "group": "Shopify", "type": "text",     "label": "Client ID", "default": "", "help": "From the custom app in Shopify → Settings → Apps and sales channels."},
     {"key": "shopify_client_secret","group": "Shopify", "type": "password", "label": "Client secret", "default": "", "secret": True, "help": "Leave blank to keep the existing one."},

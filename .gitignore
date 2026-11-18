@@ -10,6 +10,12 @@ __pycache__/
 node_modules/
 frontend/dist/
 
+# Local secrets & installer-generated files
+.env
+docker-compose.installer.yml
+install.log
+data/
+
 # Editors / OS
 .idea/
 .vscode/

@@ -162,7 +162,7 @@ def test_shopify(db: Session = Depends(get_db)):
 def company_for_pdf(db: Session = Depends(get_db)):
     """Internal use: company info pulled together for PDFs."""
     return {
-        "name": settings_store.get(db, "company_name", "Muddy River Outdoors"),
+        "name": settings_store.get(db, "company_name", "OpenInventory"),
         "contact": settings_store.get(db, "company_contact", ""),
         "address": settings_store.get(db, "company_address", ""),
         "phone": settings_store.get(db, "company_phone", ""),

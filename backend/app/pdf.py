@@ -11,7 +11,7 @@ from reportlab.platypus import (
     SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image, HRFlowable,
 )
 
-ACCENT = colors.HexColor("#C1520F")          # Muddy River orange
+ACCENT = colors.HexColor("#C1520F")          # default accent (customizable branding on the roadmap)
 DARK = colors.HexColor("#1F3040")
 GREY = colors.HexColor("#6B7280")
 
@@ -19,10 +19,10 @@ ASSETS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.ab
 LOGO = os.path.join(ASSETS, "logo.png")
 
 DEFAULT_COMPANY = {
-    "name": "Muddy River Outdoors",
-    "address_lines": ["201 North Pleasant Street", "Edinburgh, IN 46124"],
-    "email": "ap@muddy-river.com",
-    "contact": "ap@muddy-river.com",
+    "name": "OpenInventory",
+    "address_lines": [],
+    "email": "",
+    "contact": "",
 }
 
 
@@ -74,7 +74,7 @@ def generate_po_pdf(po, lines, vendor_name, vendor_contact=None, vendor_email=No
         buf, pagesize=letter,
         leftMargin=0.6 * inch, rightMargin=0.6 * inch,
         topMargin=0.55 * inch, bottomMargin=0.55 * inch,
-        title=f"Purchase Order {po.po_number}", author="Muddy River Outdoors",
+        title=f"Purchase Order {po.po_number}", author="OpenInventory",
     )
 
     flow = []

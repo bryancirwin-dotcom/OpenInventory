@@ -1,7 +1,7 @@
 """Shopify Admin API client — token exchange, locations, products, inventory.
 
 Env vars expected:
-  SHOPIFY_SHOP           e.g. 1ubskr-g1.myshopify.com (required)
+  SHOPIFY_SHOP           e.g. your-store.myshopify.com (required)
   SHOPIFY_CLIENT_ID      client id from the custom app
   SHOPIFY_CLIENT_SECRET  client secret from the custom app
   SHOPIFY_ACCESS_TOKEN   optional pre-fetched token (refresh requires client id/secret)

@@ -49,10 +49,10 @@ def send_po_email(to_address: str, po_number: str, pdf_bytes: bytes):
     user = _cfg("smtp_user")
     pwd = _cfg("smtp_password")
     from_addr = _cfg("smtp_from", "") or user
-    from_name = _cfg("smtp_from_name", "Muddy River Outdoors")
+    from_name = _cfg("smtp_from_name", "OpenInventory")
     use_tls = _cfg_bool("smtp_use_tls", True)
-    company = _cfg("company_name", "Muddy River Outdoors")
-    contact_email = _cfg("company_email", "ap@muddy-river.com")
+    company = _cfg("company_name", "OpenInventory")
+    contact_email = _cfg("company_email", "")
 
     if not pwd:
         raise SMTPNotConfigured(

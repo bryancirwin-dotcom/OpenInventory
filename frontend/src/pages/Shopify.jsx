@@ -76,11 +76,11 @@ export default function Shopify() {
       {!status.configured && (
         <div className="panel">
           <h2>How to connect</h2>
-          <p className="muted" style={{ marginTop: 0 }}>Set three environment variables on the OMV host and restart the container:</p>
-          <pre style={{ background: '#0a0f1a', color: '#e0e7ff', padding: 12, borderRadius: 8, overflow: 'auto' }}><code>SHOPIFY_SHOP=1ubskr-g1.myshopify.com
-SHOPIFY_CLIENT_ID=f8fe9add0d2a69f7b0df6317be7f81dc
-SHOPIFY_CLIENT_SECRET=shpss_...</code></pre>
-          <p className="muted">Token is exchanged automatically via the client-credentials grant; it is never stored in the repo.</p>
+          <p className="muted" style={{ marginTop: 0 }}>Open <strong>Settings → Shopify</strong> and enter:</p>
+          <pre style={{ background: '#0a0f1a', color: '#e0e7ff', padding: 12, borderRadius: 8, overflow: 'auto' }}><code>Shop:         your-store.myshopify.com
+Client ID:    from your Shopify custom app
+Client Secret: from your Shopify custom app</code></pre>
+          <p className="muted">The access token is exchanged automatically via the client-credentials grant and is never stored in the database as plain text. You can also set SHOPIFY_SHOP / SHOPIFY_CLIENT_ID / SHOPIFY_CLIENT_SECRET as environment variables — they are used as fallbacks.</p>
         </div>
       )}
 
@@ -88,7 +88,7 @@ SHOPIFY_CLIENT_SECRET=shpss_...</code></pre>
         <>
           <div className="panel">
             <h2>Import finished goods</h2>
-            <p className="muted" style={{ marginTop: 0 }}>Import all Shopify products with a SKU into OI items (non-Odoo product types are skipped). Stock will be set per mapped warehouse.</p>
+            <p className="muted" style={{ marginTop: 0 }}>Import all Shopify variants that have a SKU into OI items (any product type). Stock will be reconciled per mapped warehouse.</p>
             <div className="btn-row">
               <button className="btn secondary" disabled={busy} onClick={previewImport}>Preview import</button>
               <button className="btn" disabled={busy} onClick={importNow}>Import from Shopify now</button>
