@@ -19,6 +19,7 @@ class Item(Base):
     unit_cost = Column(Float, default=0.0)
     unit_price = Column(Float, default=0.0)
     reorder_level = Column(Float, default=0.0)
+    max_qty = Column(Float, default=0.0)
     is_active = Column(Boolean, default=True)
     superseded_by = Column(Integer, ForeignKey("items.id"), nullable=True)
     photo = Column(LargeBinary, nullable=True)

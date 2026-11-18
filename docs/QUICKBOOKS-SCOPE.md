@@ -10,9 +10,17 @@
 
 ## What "integration" can mean (options, increasing effort)
 
-### Phase 0 — Manual (today, ~0.5 day)
+### Phase 0 — Manual (DONE, deployed)
 
-Everything OpenInventory emits today (CSV valuation, PO PDFs) is designed to be dragged into QB by hand. Not real integration; it is a bridge we can keep regardless of what else ships. **Always valid; do this regardless.**
+Export buttons now exist in the app (nav → QuickBooks):
+- `quickbooks-items-*.csv` — active items with QB item-import column names (Item Name, Type, Cost, Sales Price, Quantity On Hand, Reorder Point, Preferred Vendor, Unit of Measure, Manufacturer's Part Number, Barcode, Class, COGS/Income/Asset accounts).
+- `quickbooks-vendors-*.csv` and `quickbooks-customers-*.csv` — contact + address fields matching QB import columns.
+- `quickbooks-open-pos-*.csv` and `quickbooks-open-sos-*.csv` — reference lists for manual bill/invoice entry (QB does not import transactions).
+- Plus the existing `stock-valuation.csv` from the Reports page for balance-sheet work.
+
+How to use (both Desktop and Online): File → Utilities → Import → Excel Files (Desktop) or Settings → Import Data (Online). Column layouts match each wizard's expected names where possible; the COGS/Income/Asset account columns default to standard names and can be remapped in the wizard.
+
+Transactions are still manual entry. This is the free bridge regardless of what gets built next.
 
 ### Phase 1 — QBO/QBD **read-side** sync (2–4 weeks)
 
@@ -71,7 +79,7 @@ Merging edits from both sides is a conflict minefield (QoL mismatches, QB allows
 
 ## Recommendation
 
-1. Do **Phase 0 this week** — it is free.
+1. Do **Phase 0** *(done, deployed)*.
 2. Hold a 30-min decision on the 4 open questions (QBO vs Desktop especially).
 3. Start Phase 1 with **read-side only** (items/vendors, then POs) and a manual sync button with a preview.
 4. Re-evaluate before any write-side posting.

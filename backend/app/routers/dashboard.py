@@ -17,6 +17,8 @@ def dashboard(db: Session = Depends(get_db)):
         totals[b.item_id] = totals.get(b.item_id, 0.0) + b.qty
     low = [i for i in items if i.item_type != "service" and i.reorder_level > 0
            and totals.get(i.id, 0.0) <= i.reorder_level]
+    overstock = [i for i in items if i.item_type != "service" and i.max_qty > 0
+                 and totals.get(i.id, 0.0) > i.max_qty]
     stock_value = sum(i.unit_cost * totals.get(i.id, 0.0) for i in items)
     pending_pos = db.query(models.PurchaseOrder).filter(
         models.PurchaseOrder.status.in_(["draft", "ordered"])).count()
@@ -34,6 +36,10 @@ def dashboard(db: Session = Depends(get_db)):
         "low_stock": [{"id": i.id, "sku": i.sku, "name": i.name,
                        "total_qty": totals.get(i.id, 0.0),
                        "reorder_level": i.reorder_level} for i in low],
+        "overstock_count": len(overstock),
+        "overstock": [{"id": i.id, "sku": i.sku, "name": i.name,
+                       "total_qty": totals.get(i.id, 0.0),
+                       "max_qty": i.max_qty} for i in overstock],
         "pending_pos": pending_pos,
         "open_sos": open_sos,
         "draft_production_orders": draft_prod,

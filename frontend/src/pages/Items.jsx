@@ -6,7 +6,7 @@ import { useSortable, SortTh } from '../components/sortable.jsx'
 
 const emptyItem = {
   sku: '', name: '', description: '', item_type: 'stock', category: '', unit: 'ea',
-  barcode: '', unit_cost: 0, unit_price: 0, reorder_level: 0, is_active: true, superseded_by: null,
+  barcode: '', unit_cost: 0, unit_price: 0, reorder_level: 0, max_qty: 0, is_active: true, superseded_by: null,
 }
 
 export default function Items({ onNavigate }) {
@@ -86,6 +86,7 @@ export default function Items({ onNavigate }) {
         unit_cost: Number(editing.unit_cost) || 0,
         unit_price: Number(editing.unit_price) || 0,
         reorder_level: Number(editing.reorder_level) || 0,
+        max_qty: Number(editing.max_qty) || 0,
         superseded_by: editing.superseded_by ? Number(editing.superseded_by) : null,
       }
       if (editing.id) await api.updateItem(editing.id, payload)
@@ -216,6 +217,7 @@ export default function Items({ onNavigate }) {
             <div><label>Unit cost ($)</label><input type="number" step="0.01" min="0" value={editing.unit_cost} onChange={(e) => setEditing({ ...editing, unit_cost: e.target.value })} /></div>
             <div><label>Unit price ($)</label><input type="number" step="0.01" min="0" value={editing.unit_price} onChange={(e) => setEditing({ ...editing, unit_price: e.target.value })} /></div>
             <div><label>Reorder level</label><input type="number" step="1" min="0" value={editing.reorder_level} onChange={(e) => setEditing({ ...editing, reorder_level: e.target.value })} /></div>
+            <div><label>Max qty</label><input type="number" step="1" min="0" value={editing.max_qty} onChange={(e) => setEditing({ ...editing, max_qty: e.target.value })} /></div>
             <div style={{ gridColumn: '1 / -1' }}>
               <label>Superseded by (optional)</label>
               <select style={{ width: '100%' }} value={editing.superseded_by ?? ''} onChange={(e) => setEditing({ ...editing, superseded_by: e.target.value ? Number(e.target.value) : null })}>

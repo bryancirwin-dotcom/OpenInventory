@@ -93,7 +93,8 @@ export default function Stock({ onNavigate }) {
             <SortTh label="Qty" col="qty" sort={sort} align="right" />
             <SortTh label="Total (all wh)" col="total_qty" sort={sort} align="right" />
             <SortTh label="Reorder level" col="reorder_level" sort={sort} align="right" />
-            <SortTh label="Status" col="low" sort={sort} />
+            <SortTh label="Max qty" col="max_qty" sort={sort} align="right" />
+            <SortTh label="Status" col="overstock" sort={sort} />
           </tr></thead>
           <tbody>
             {sort.sort(rows).map((r) => (
@@ -104,10 +105,11 @@ export default function Stock({ onNavigate }) {
                 <td className="num">{r.qty}</td>
                 <td className="num">{r.total_qty}</td>
                 <td className="num">{r.reorder_level}</td>
-                <td>{r.low ? <span className="badge red">low</span> : <span className="badge green">ok</span>}</td>
+                <td className="num">{r.max_qty}</td>
+                <td>{r.low ? <span className="badge red">low</span> : r.overstock ? <span className="badge amber">overstock</span> : <span className="badge green">ok</span>}</td>
               </tr>
             ))}
-            {rows.length === 0 && <tr><td colSpan={7} className="muted" style={{ padding: 20, textAlign: 'center' }}>No stock rows.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={8} className="muted" style={{ padding: 20, textAlign: 'center' }}>No stock rows.</td></tr>}
           </tbody>
         </table>
       </div>

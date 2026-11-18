@@ -24,7 +24,9 @@ def balances(warehouse_id: int | None = Query(default=None),
             "warehouse_id": bal.warehouse_id, "warehouse_code": bal.warehouse.code,
             "qty": bal.qty, "total_qty": total,
             "reorder_level": bal.item.reorder_level,
+            "max_qty": bal.item.max_qty,
             "low": bal.item.reorder_level > 0 and total <= bal.item.reorder_level and bal.item.is_active,
+            "overstock": bal.item.max_qty > 0 and total > bal.item.max_qty and bal.item.is_active,
         })
     if low_stock_only:
         rows = [r for r in rows if r["low"]]

@@ -38,6 +38,8 @@ def migrate():
             conn.exec_driver_sql("ALTER TABLE items ADD COLUMN superseded_by INTEGER REFERENCES items(id)")
         if "photo" not in item_cols:
             conn.exec_driver_sql("ALTER TABLE items ADD COLUMN photo BLOB")
+        if "max_qty" not in item_cols:
+            conn.exec_driver_sql("ALTER TABLE items ADD COLUMN max_qty FLOAT DEFAULT 0.0")
         conn.commit()
 
 

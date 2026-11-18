@@ -9,6 +9,7 @@ export default function Dashboard({ onNavigate }) {
   const [error, setError] = useState('')
   const lowSort = useSortable('sku')
   const txnSort = useSortable('created_at', 'desc')
+  const overstockSort = useSortable('sku')
 
   useEffect(() => {
     api.dashboard().then(setData).catch((e) => setError(e.message))
@@ -27,6 +28,7 @@ export default function Dashboard({ onNavigate }) {
         <div className="card"><div className="label">Warehouses</div><div className="value">{data.warehouse_count}</div></div>
         <div className="card"><div className="label">Stock value</div><div className="value">{money(data.stock_value)}</div></div>
         <div className="card"><div className="label">Low stock</div><div className={`value ${data.low_stock_count ? 'warn' : ''}`}>{data.low_stock_count}</div></div>
+        <div className="card"><div className="label">Overstock</div><div className={`value ${data.overstock_count ? 'warn' : ''}`}>{data.overstock_count}</div></div>
         <div className="card"><div className="label">Open POs</div><div className="value">{data.pending_pos}</div></div>
         <div className="card"><div className="label">Open SOs</div><div className="value">{data.open_sos}</div></div>
         <div className="card"><div className="label">Prod. orders</div><div className="value">{data.draft_production_orders}</div></div>
@@ -51,6 +53,25 @@ export default function Dashboard({ onNavigate }) {
         )}
         <button className="btn small secondary mt" onClick={() => onNavigate('stock')}>Go to stock →</button>
       </div>
+
+      {data.overstock.length > 0 && (
+        <div className="panel">
+          <h2>Overstock (above max level)</h2>
+          <table>
+            <thead><tr>
+              <SortTh label="SKU" col="sku" sort={overstockSort} />
+              <SortTh label="Name" col="name" sort={overstockSort} />
+              <SortTh label="On hand" col="total_qty" sort={overstockSort} align="right" />
+              <SortTh label="Max qty" col="max_qty" sort={overstockSort} align="right" />
+            </tr></thead>
+            <tbody>
+              {overstockSort.sort(data.overstock).map((i) => (
+                <tr key={i.id}><td><button className="linklike" onClick={() => onNavigate?.('partDetail', i.id)}>{i.sku}</button></td><td>{i.name}</td><td className="num">{i.total_qty}</td><td className="num">{i.max_qty}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <div className="panel">
         <h2>Recent transactions</h2>
