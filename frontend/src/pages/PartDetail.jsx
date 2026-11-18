@@ -66,6 +66,7 @@ export default function PartDetail({ itemId, onNavigate }) {
           <h1>{item.sku}</h1>
           <p className="subtitle" style={{ margin: 0 }}>{item.name}</p>
         </div>
+        <button className="btn" onClick={() => onNavigate('items', item.id)}>Edit</button>
       </div>
 
       {item.trackable && (

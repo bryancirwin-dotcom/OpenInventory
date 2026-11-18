@@ -24,6 +24,7 @@ export const api = {
 
   listItems: (search = '', includeInactive = false) =>
     request(`/items?search=${encodeURIComponent(search)}&include_inactive=${includeInactive}`),
+  getItem: (id) => request(`/items/${id}`),
   itemDetail: (id) => request(`/items/${id}/detail`),
   suggestSku: (params) => {
     const qs = new URLSearchParams()

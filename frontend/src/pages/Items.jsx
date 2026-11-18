@@ -9,7 +9,7 @@ const emptyItem = {
   barcode: '', unit_cost: 0, unit_price: 0, reorder_level: 0, max_qty: 0, is_active: true, superseded_by: null,
 }
 
-export default function Items({ onNavigate }) {
+export default function Items({ onNavigate, param }) {
   const [items, setItems] = useState([])
   const [search, setSearch] = useState('')
   const [includeInactive, setIncludeInactive] = useState(false)
@@ -45,6 +45,20 @@ export default function Items({ onNavigate }) {
   useEffect(() => {
     if (editing) api.listItems('', true).then(setAllItems).catch(() => {})
   }, [editing])
+
+  // Open the editor for a specific item when navigated to with a param (e.g. from the item view page)
+  useEffect(() => {
+    if (param == null) return
+    const id = Number(param)
+    if (!id) return
+    setFormError('')
+    setPhotoError('')
+    api.getItem(id).then((item) => {
+      setPhotoUrl('')
+      setEditing({ ...item })
+    }).catch(() => setError(`Failed to load item ${id}`))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [param])
 
   async function pickPhoto(e) {
     const file = e.target.files?.[0]
@@ -195,7 +209,7 @@ export default function Items({ onNavigate }) {
                 <td className="num"><InlineNumber value={i.unit_cost} onSave={saveField(i.id, 'unit_cost')} /></td>
                 <td className="num"><InlineNumber value={i.unit_price} onSave={saveField(i.id, 'unit_price')} /></td>
                 <td className="btn-row" style={{ flexWrap: 'nowrap' }}>
-                  <button className="btn small secondary" onClick={() => { setFormError(''); setPhotoError(''); setEditing({ ...i }) }}>Edit</button>
+                  <button className="btn small secondary" onClick={() => onNavigate?.('partDetail', i.id)}>View</button>
                   {i.is_active && <button className="btn small danger" onClick={() => deactivate(i)}>Off</button>}
                 </td>
               </tr>
