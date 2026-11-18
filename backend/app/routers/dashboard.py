@@ -13,12 +13,14 @@ def dashboard(db: Session = Depends(get_db)):
     items = db.query(models.Item).filter(models.Item.is_active.is_(True)).all()
     balances = db.query(models.StockBalance).all()
     totals = {}
+    available = {}
     for b in balances:
         totals[b.item_id] = totals.get(b.item_id, 0.0) + b.qty
+        available[b.item_id] = available.get(b.item_id, 0.0) + max(0.0, (b.qty or 0) - (b.reserved or 0))
     low = [i for i in items if i.item_type != "service" and i.reorder_level > 0
-           and totals.get(i.id, 0.0) <= i.reorder_level]
+           and available.get(i.id, 0.0) <= i.reorder_level]
     overstock = [i for i in items if i.item_type != "service" and i.max_qty > 0
-                 and totals.get(i.id, 0.0) > i.max_qty]
+                 and available.get(i.id, 0.0) > i.max_qty]
     stock_value = sum(i.unit_cost * totals.get(i.id, 0.0) for i in items)
     pending_pos = db.query(models.PurchaseOrder).filter(
         models.PurchaseOrder.status.in_(["draft", "ordered"])).count()

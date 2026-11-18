@@ -47,7 +47,7 @@ def requirements(db: Session = Depends(get_db)):
     # Inventory and open purchase order coverage per item
     balances = {}
     for b in db.query(models.StockBalance).all():
-        balances[b.item_id] = balances.get(b.item_id, 0.0) + b.qty
+        balances[b.item_id] = balances.get(b.item_id, 0.0) + max(0.0, (b.qty or 0) - (b.reserved or 0))
 
     open_po = {}
     for line in (db.query(models.PurchaseOrderLine)

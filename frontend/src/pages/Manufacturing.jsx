@@ -61,7 +61,7 @@ export default function Manufacturing({ onNavigate }) {
   }
 
   const componentOptions = () => items.filter((i) => i.id !== bomEdit?.assembly_id).map((i) => <option key={i.id} value={i.id}>{i.sku} — {i.name}</option>)
-  const statusBadge = (s) => ({ draft: 'amber', completed: 'green', cancelled: 'red' }[s] ?? 'gray')
+  const statusBadge = (s) => ({ draft: 'amber', allocated: 'amber', completed: 'green', cancelled: 'red' }[s] ?? 'gray')
   const assemblyItems = items.filter((i) => i.item_type === 'assembly')
 
   function bomSummary() {
@@ -150,6 +150,12 @@ export default function Manufacturing({ onNavigate }) {
                     <td>{new Date(p.created_at).toLocaleString()}</td>
                     <td className="btn-row" style={{ flexWrap: 'nowrap' }}>
                       {p.status === 'draft' && <>
+                        <button className="btn small secondary" onClick={() => api.allocateProd(p.id).then(refresh).catch((e) => setError(e.message))}>Allocate</button>
+                        <button className="btn small" onClick={() => api.completeProd(p.id).then(refresh).catch((e) => setError(e.message))}>Complete</button>
+                        <button className="btn small danger" onClick={() => api.cancelProd(p.id).then(refresh).catch((e) => setError(e.message))}>Cancel</button>
+                      </>}
+                      {p.status === 'allocated' && <>
+                        <button className="btn small secondary" onClick={() => api.deallocateProd(p.id).then(refresh).catch((e) => setError(e.message))}>Deallocate</button>
                         <button className="btn small" onClick={() => api.completeProd(p.id).then(refresh).catch((e) => setError(e.message))}>Complete</button>
                         <button className="btn small danger" onClick={() => api.cancelProd(p.id).then(refresh).catch((e) => setError(e.message))}>Cancel</button>
                       </>}

@@ -44,6 +44,7 @@ class StockBalance(Base):
     item_id = Column(Integer, ForeignKey("items.id"), nullable=False)
     warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False)
     qty = Column(Float, default=0.0)
+    reserved = Column(Float, default=0.0)
     __table_args__ = (UniqueConstraint("item_id", "warehouse_id", name="uq_item_warehouse"),)
 
     item = relationship("Item", back_populates="stock")
@@ -213,8 +214,26 @@ class ProductionOrder(Base):
     item_id = Column(Integer, ForeignKey("items.id"), nullable=False)
     warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False)
     qty = Column(Float, nullable=False)
-    status = Column(String, default="draft")  # draft | completed | cancelled
+    status = Column(String, default="draft")  # draft | allocated | completed | cancelled
     created_at = Column(DateTime, default=datetime.utcnow)
 
+    item = relationship("Item")
+    warehouse = relationship("Warehouse")
+    allocations = relationship("ProductionOrderAllocation", back_populates="order",
+                               cascade="all, delete-orphan")
+
+
+class ProductionOrderAllocation(Base):
+    __tablename__ = "production_order_allocations"
+    id = Column(Integer, primary_key=True)
+    order_id = Column(Integer, ForeignKey("production_orders.id", ondelete="CASCADE"),
+                      nullable=False, index=True)
+    item_id = Column(Integer, ForeignKey("items.id"), nullable=False)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False)
+    qty = Column(Float, nullable=False)
+    allocated_at = Column(DateTime, default=datetime.utcnow)
+    consumed_at = Column(DateTime, nullable=True)
+
+    order = relationship("ProductionOrder", back_populates="allocations")
     item = relationship("Item")
     warehouse = relationship("Warehouse")

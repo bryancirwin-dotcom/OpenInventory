@@ -33,6 +33,9 @@ def migrate():
         if "pack_quantity" not in vp_cols:
             conn.exec_driver_sql("ALTER TABLE vendor_parts ADD COLUMN pack_quantity FLOAT DEFAULT 1.0")
 
+        if "reserved" not in ({r[1] for r in conn.exec_driver_sql("PRAGMA table_info(stock_balances)").fetchall()}):
+            conn.exec_driver_sql("ALTER TABLE stock_balances ADD COLUMN reserved FLOAT DEFAULT 0.0")
+
         rows = conn.exec_driver_sql("PRAGMA table_info(bom_lines)").fetchall()
         bom_cols = {r[1] for r in rows}
         if "labor_hours" not in bom_cols:
