@@ -25,6 +25,13 @@ def migrate():
             if col not in cols:
                 conn.exec_driver_sql(ddl)
 
+        rows = conn.exec_driver_sql("PRAGMA table_info(bom_lines)").fetchall()
+        bom_cols = {r[1] for r in rows}
+        if "labor_hours" not in bom_cols:
+            conn.exec_driver_sql("ALTER TABLE bom_lines ADD COLUMN labor_hours FLOAT DEFAULT 0.0")
+        if "labor_cost" not in bom_cols:
+            conn.exec_driver_sql("ALTER TABLE bom_lines ADD COLUMN labor_cost FLOAT DEFAULT 0.0")
+
         rows = conn.exec_driver_sql("PRAGMA table_info(items)").fetchall()
         item_cols = {r[1] for r in rows}
         if "superseded_by" not in item_cols:

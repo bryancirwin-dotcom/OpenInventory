@@ -139,11 +139,17 @@ def item_detail(item_id: int, db: Session = Depends(get_db)):
          "warehouse_name": b.warehouse.name, "qty": b.qty}
         for b in db.query(models.StockBalance).filter(models.StockBalance.item_id == item_id).all()
     ]
+    bom_lines = db.query(models.BOMLine).filter(models.BOMLine.assembly_id == item_id).all()
     bom = [
         {"component_id": l.component_id, "sku": l.component.sku, "name": l.component.name,
-         "qty": l.qty, "unit": l.component.unit}
-        for l in db.query(models.BOMLine).filter(models.BOMLine.assembly_id == item_id).all()
+         "qty": l.qty, "unit": l.component.unit,
+         "unit_cost": l.component.unit_cost,
+         "labor_hours": l.labor_hours or 0.0, "labor_cost": l.labor_cost or 0.0}
+        for l in bom_lines
     ]
+    parts_cost = sum(l["qty"] * (l["unit_cost"] or 0) for l in bom)
+    labor_hours = sum(l["labor_hours"] for l in bom)
+    labor_cost = sum(l["labor_cost"] for l in bom)
     where_used = [
         {"assembly_id": l.assembly_id, "sku": l.assembly.sku, "name": l.assembly.name,
          "qty": l.qty}
@@ -187,6 +193,12 @@ def item_detail(item_id: int, db: Session = Depends(get_db)):
         "item": out.model_dump(),
         "stock": stock,
         "bom": bom,
+        "assembly_cost": {
+            "parts_cost": round(parts_cost, 2),
+            "labor_hours": round(labor_hours, 2),
+            "labor_cost": round(labor_cost, 2),
+            "total_cost": round(parts_cost + labor_cost, 2),
+        },
         "where_used": where_used,
         "supersedes": supersedes,
         "open_pos": open_pos,

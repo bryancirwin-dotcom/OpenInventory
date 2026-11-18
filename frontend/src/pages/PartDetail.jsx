@@ -25,7 +25,7 @@ export default function PartDetail({ itemId, onNavigate }) {
   )
   if (!data) return <p className="muted">Loading part…</p>
 
-  const { item, stock, bom, where_used, supersedes = [], open_pos, open_sos, recent_transactions } = data
+  const { item, stock, bom, assembly_cost, where_used, supersedes = [], open_pos, open_sos, recent_transactions } = data
   const go = (id) => onNavigate('partDetail', id)
 
   return (
@@ -105,17 +105,39 @@ export default function PartDetail({ itemId, onNavigate }) {
             <thead><tr>
               <SortTh label="SKU" col="sku" sort={bomSort} />
               <SortTh label="Component" col="name" sort={bomSort} />
-              <SortTh label="Qty per assembly" col="qty" sort={bomSort} align="right" />
+              <SortTh label="Qty" col="qty" sort={bomSort} align="right" />
+              <SortTh label="Unit cost" col="unit_cost" sort={bomSort} align="right" />
+              <SortTh label="Ext. cost" col="ext_cost" sort={bomSort} align="right" />
+              <SortTh label="Labor hrs" col="labor_hours" sort={bomSort} align="right" />
+              <SortTh label="Labor $" col="labor_cost" sort={bomSort} align="right" />
             </tr></thead>
             <tbody>
-              {bomSort.sort(bom).map((l) => (
+              {bomSort.sort(bom.map((l) => ({ ...l, ext_cost: l.qty * (l.unit_cost || 0) }))).map((l) => (
                 <tr key={l.component_id}>
                   <td><button className="linklike" onClick={() => go(l.component_id)}>{l.sku}</button></td>
                   <td>{l.name}</td>
                   <td className="num">{l.qty}</td>
+                  <td className="num">{money(l.unit_cost)}</td>
+                  <td className="num">{money(l.ext_cost)}</td>
+                  <td className="num">{l.labor_hours}</td>
+                  <td className="num">{money(l.labor_cost)}</td>
                 </tr>
               ))}
             </tbody>
+            {assembly_cost && (
+              <tfoot>
+                <tr>
+                  <td colSpan={4} style={{ textAlign: 'right', fontWeight: 700 }}>Assembly total</td>
+                  <td className="num" style={{ fontWeight: 700 }}>{money(assembly_cost.parts_cost)}</td>
+                  <td className="num" style={{ fontWeight: 700 }}>{assembly_cost.labor_hours}</td>
+                  <td className="num" style={{ fontWeight: 700 }}>{money(assembly_cost.labor_cost)}</td>
+                </tr>
+                <tr>
+                  <td colSpan={6} style={{ textAlign: 'right', fontWeight: 700 }}>Parts + Labor</td>
+                  <td className="num" style={{ fontWeight: 700 }}>{money(assembly_cost.total_cost)}</td>
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
       )}

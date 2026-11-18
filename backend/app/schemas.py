@@ -225,6 +225,8 @@ class SOOut(BaseModel):
 class BOMLineIn(BaseModel):
     component_id: int
     qty: float
+    labor_hours: float = 0.0
+    labor_cost: float = 0.0
 
 
 class BOMSetIn(BaseModel):

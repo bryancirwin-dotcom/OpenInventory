@@ -32,7 +32,8 @@ export default function Manufacturing({ onNavigate }) {
     try {
       const bom = await api.getBOM(assemblyId)
       setBomEdit({ assembly_id: bom.assembly_id, sku: bom.assembly_sku, name: bom.assembly_name,
-                   lines: bom.lines.map((l) => ({ component_id: l.component_id, qty: l.qty })) })
+                   lines: bom.lines.map((l) => ({ component_id: l.component_id, qty: l.qty,
+                                                  labor_hours: l.labor_hours ?? 0, labor_cost: l.labor_cost ?? 0 })) })
     } catch (e) { setError(e.message) }
   }
 
@@ -40,7 +41,9 @@ export default function Manufacturing({ onNavigate }) {
   async function submitBom() {
     setFormError('')
     try {
-      await api.setBOM(bomEdit.assembly_id, bomEdit.lines.map((l) => ({ component_id: Number(l.component_id), qty: Number(l.qty) })))
+      await api.setBOM(bomEdit.assembly_id, bomEdit.lines.map((l) => ({ component_id: Number(l.component_id), qty: Number(l.qty),
+                                                                         labor_hours: Number(l.labor_hours) || 0,
+                                                                         labor_cost: Number(l.labor_cost) || 0 })))
       setBomEdit(null)
       setNotice('Bill of materials saved.')
       refresh()
@@ -60,6 +63,14 @@ export default function Manufacturing({ onNavigate }) {
   const componentOptions = () => items.filter((i) => i.id !== bomEdit?.assembly_id).map((i) => <option key={i.id} value={i.id}>{i.sku} — {i.name}</option>)
   const statusBadge = (s) => ({ draft: 'amber', completed: 'green', cancelled: 'red' }[s] ?? 'gray')
   const assemblyItems = items.filter((i) => i.item_type === 'assembly')
+
+  function bomSummary() {
+    const unitCostOf = (id) => items.find((i) => i.id === Number(id))?.unit_cost ?? 0
+    const parts = bomEdit.lines.reduce((a, l) => a + Number(l.qty || 0) * unitCostOf(l.component_id), 0)
+    const hrs = bomEdit.lines.reduce((a, l) => a + Number(l.labor_hours || 0), 0)
+    const labor = bomEdit.lines.reduce((a, l) => a + Number(l.labor_cost || 0), 0)
+    return <>Parts ${parts.toFixed(2)} &nbsp;·&nbsp; Labor {hrs} hr &nbsp;·&nbsp; Labor ${labor.toFixed(2)} &nbsp;·&nbsp; <strong>Total ${(parts + labor).toFixed(2)}</strong></>
+  }
 
   return (
     <div>
@@ -157,21 +168,26 @@ export default function Manufacturing({ onNavigate }) {
           footer={<><button className="btn secondary" onClick={() => setBomEdit(null)}>Cancel</button>
             <button className="btn" onClick={submitBom}>Save BOM</button></>}>
           {formError && <div className="error">{formError}</div>}
+          <div className="bom-summary">
+            {bomSummary()}
+          </div>
           {bomEdit.lines.map((line, idx) => (
-            <div key={idx} className="form-grid" style={{ marginBottom: 6, alignItems: 'end' }}>
+            <div key={idx} className="bom-line-row">
               <div>
                 <label>Component</label>
                 <select style={{ width: '100%' }} value={line.component_id} onChange={(e) => { const lines = [...bomEdit.lines]; lines[idx] = { ...line, component_id: e.target.value }; setBomEdit({ ...bomEdit, lines }) }}>
                   {componentOptions()}
                 </select>
               </div>
-              <div><label>Qty per assembly</label><input type="number" min="0" step="any" value={line.qty} onChange={(e) => { const lines = [...bomEdit.lines]; lines[idx] = { ...line, qty: e.target.value }; setBomEdit({ ...bomEdit, lines }) }} /></div>
+              <div><label>Qty</label><input type="number" min="0" step="any" value={line.qty} onChange={(e) => { const lines = [...bomEdit.lines]; lines[idx] = { ...line, qty: e.target.value }; setBomEdit({ ...bomEdit, lines }) }} /></div>
+              <div><label>Labor hrs</label><input type="number" min="0" step="any" value={line.labor_hours ?? 0} onChange={(e) => { const lines = [...bomEdit.lines]; lines[idx] = { ...line, labor_hours: e.target.value }; setBomEdit({ ...bomEdit, lines }) }} /></div>
+              <div><label>Labor $</label><input type="number" min="0" step="0.01" value={line.labor_cost ?? 0} onChange={(e) => { const lines = [...bomEdit.lines]; lines[idx] = { ...line, labor_cost: e.target.value }; setBomEdit({ ...bomEdit, lines }) }} /></div>
               <div><button className="btn small danger" onClick={() => setBomEdit({ ...bomEdit, lines: bomEdit.lines.filter((_, i) => i !== idx) })}>✕</button></div>
             </div>
           ))}
           <button className="btn small secondary" onClick={() => {
             const first = items.find((i) => i.id !== bomEdit.assembly_id)
-            setBomEdit({ ...bomEdit, lines: [...bomEdit.lines, { component_id: first?.id ?? '', qty: 1 }] })
+            setBomEdit({ ...bomEdit, lines: [...bomEdit.lines, { component_id: first?.id ?? '', qty: 1, labor_hours: 0, labor_cost: 0 }] })
           }}>+ Add component</button>
         </Modal>
       )}

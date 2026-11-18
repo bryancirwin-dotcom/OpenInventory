@@ -166,9 +166,11 @@ class SalesOrderLine(Base):
 class BOMLine(Base):
     __tablename__ = "bom_lines"
     id = Column(Integer, primary_key=True)
-    assembly_id = Column(Integer, ForeignKey("items.id"), nullable=False)  # finished good
+    assembly_id = Column(Integer, ForeignKey("items.id"), nullable=False)
     component_id = Column(Integer, ForeignKey("items.id"), nullable=False)
     qty = Column(Float, nullable=False)
+    labor_hours = Column(Float, default=0.0)
+    labor_cost = Column(Float, default=0.0)
     __table_args__ = (UniqueConstraint("assembly_id", "component_id", name="uq_bom_line"),)
 
     assembly = relationship("Item", foreign_keys=[assembly_id])
