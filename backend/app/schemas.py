@@ -167,16 +167,16 @@ class POOut(BaseModel):
     revisions: List[PORevisionOut] = []
 
 
-class SOUpdateIn(BaseModel):
-    note: Optional[str] = None
-    customer_id: Optional[int] = None
-    lines: Optional[List[SOLineIn]] = None
-
-
 class SOLineIn(BaseModel):
     item_id: int
     qty_ordered: float
     unit_price: float = 0.0
+
+
+class SOUpdateIn(BaseModel):
+    note: Optional[str] = None
+    customer_id: Optional[int] = None
+    lines: Optional[List[SOLineIn]] = None
 
 
 class SOIn(BaseModel):

@@ -13,6 +13,8 @@ RUN pip install --no-cache-dir -r backend/requirements.txt
 COPY backend/ ./backend/
 COPY assets/ ./assets/
 COPY --from=frontend /build/dist ./frontend/dist
+# Fail the build instead of shipping a crash-looping container
+RUN PYTHONPATH=/app/backend python -c "import app.main"
 WORKDIR /app/backend
 # SQLite lives on a volume so data survives container replacement
 VOLUME ["/data"]
