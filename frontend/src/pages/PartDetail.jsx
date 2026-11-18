@@ -7,6 +7,15 @@ const money = (n) => `$${Number(n || 0).toLocaleString('en-US', { minimumFractio
 export default function PartDetail({ itemId, onNavigate }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
+  const [warehouses, setWarehouses] = useState([])
+  const [adjustModal, setAdjustModal] = useState(false)
+  const [adjWh, setAdjWh] = useState('')
+  const [adjQty, setAdjQty] = useState('')
+  const [adjRef, setAdjRef] = useState('')
+  const [adjNote, setAdjNote] = useState('')
+  const [adjError, setAdjError] = useState('')
+  const [adjSaving, setAdjSaving] = useState(false)
+  const [notice, setNotice] = useState('')
   const stockSort = useSortable('warehouse_code')
   const bomSort = useSortable('sku')
   const whereUsedSort = useSortable('sku')
@@ -18,6 +27,26 @@ export default function PartDetail({ itemId, onNavigate }) {
     setData(null)
     api.itemDetail(itemId).then(setData).catch((e) => setError(e.message))
   }, [itemId])
+
+  useEffect(() => {
+    api.listWarehouses().then(setWarehouses).catch(() => {})
+  }, [])
+
+  async function submitAdjust() {
+    setAdjError('')
+    const qty = Number(adjQty)
+    if (!Number.isFinite(qty) || qty === 0) { setAdjError('Enter a non-zero signed quantity'); return }
+    if (!adjWh) { setAdjError('Pick a warehouse'); return }
+    setAdjSaving(true)
+    try {
+      await api.adjustStock({ item_id: itemId, warehouse_id: Number(adjWh), qty, reference: adjRef.trim(), note: adjNote.trim() })
+      setAdjustModal(false)
+      setNotice('Stock adjusted.')
+      setData(null)
+      api.itemDetail(itemId).then(setData).catch((e) => setError(e.message))
+    } catch (e) { setAdjError(e.message) }
+    finally { setAdjSaving(false) }
+  }
 
   if (error) return (
     <div><button className="btn small secondary" onClick={() => onNavigate('items')}>← Back to items</button>
@@ -101,7 +130,11 @@ export default function PartDetail({ itemId, onNavigate }) {
       )}
 
       <div className="panel">
-        <h2>Stock by warehouse</h2>
+        <h2 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+          <span>Stock by warehouse</span>
+          <button className="btn small secondary" onClick={() => { setAdjWh(warehouses[0]?.id ?? ''); setAdjQty(''); setAdjRef(''); setAdjNote(''); setAdjError(''); setAdjustModal(true) }}>± Adjust stock</button>
+        </h2>
+        {notice && <div className="notice" onClick={() => setNotice('')}>{notice} (click to dismiss)</div>}
         {stock.length === 0 ? <p className="muted">No stock on hand anywhere.</p> : (
           <table>
             <thead><tr>
@@ -243,6 +276,30 @@ export default function PartDetail({ itemId, onNavigate }) {
           </table>
         )}
       </div>
+
+      {adjustModal && (
+        <div className="modal-backdrop" onMouseDown={() => setAdjustModal(false)}>
+          <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
+            <h3>Adjust stock — {item.sku}</h3>
+            {adjError && <div className="error">{adjError}</div>}
+            <div className="form-row"><label>Warehouse *</label>
+              <select style={{ width: '100%' }} value={adjWh} onChange={(e) => setAdjWh(e.target.value)}>
+                {warehouses.map((w) => <option key={w.id} value={w.id}>{w.code} — {w.name}</option>)}
+              </select>
+            </div>
+            <div className="form-grid">
+              <div><label>Qty (signed) *</label><input type="number" step="any" value={adjQty} onChange={(e) => setAdjQty(e.target.value)} autoFocus placeholder="+10 or -3" /></div>
+              <div><label>Reference</label><input value={adjRef} onChange={(e) => setAdjRef(e.target.value)} placeholder="count / PO-0001 / …" /></div>
+            </div>
+            <div className="form-row"><label>Note</label><input style={{ width: '100%' }} value={adjNote} onChange={(e) => setAdjNote(e.target.value)} /></div>
+            <p className="muted" style={{ fontSize: 12 }}>Positive qty = add to stock (receipt). Negative qty = remove from stock (issue). Goes to the same ledger as PO receives and SO shipments.</p>
+            <div className="btn-row">
+              <button className="btn secondary" onClick={() => setAdjustModal(false)}>Cancel</button>
+              <button className="btn" disabled={adjSaving} onClick={submitAdjust}>{adjSaving ? 'Saving…' : 'Apply'}</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
