@@ -83,6 +83,27 @@ export const api = {
   listPOs: () => request('/purchase-orders'),
   listSuggestions: () => request('/purchase-suggestions'),
   mrpRequirements: () => request('/mrp/requirements'),
+  reportSales: (params = {}) => {
+    const qs = new URLSearchParams()
+    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') qs.set(k, v)
+    const s = qs.toString()
+    return request(`/reports/sales${s ? `?${s}` : ''}`)
+  },
+  reportPurchasing: (params = {}) => {
+    const qs = new URLSearchParams()
+    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') qs.set(k, v)
+    const s = qs.toString()
+    return request(`/reports/purchasing${s ? `?${s}` : ''}`)
+  },
+  reportPartActivity: (params = {}) => {
+    const qs = new URLSearchParams()
+    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') qs.set(k, v)
+    const s = qs.toString()
+    return request(`/reports/part-activity${s ? `?${s}` : ''}`)
+  },
+  reportProductionCost: () => request('/reports/production-cost'),
+  reportStockAging: () => request('/reports/stock-aging'),
+  reportScorecard: () => request('/reports/scorecard'),
   qbItemsUrl: () => `${BASE}/quickbooks/items.csv`,
   qbVendorsUrl: () => `${BASE}/quickbooks/vendors.csv`,
   qbCustomersUrl: () => `${BASE}/quickbooks/customers.csv`,
