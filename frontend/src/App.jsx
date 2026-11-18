@@ -7,9 +7,10 @@ import Transactions from './pages/Transactions.jsx'
 import Purchasing from './pages/Purchasing.jsx'
 import Suggestions from './pages/Suggestions.jsx'
 import MRP from './pages/MRP.jsx'
+import Reports from './pages/Reports.jsx'
+import QuickBooks from './pages/QuickBooks.jsx'
 import Sales from './pages/Sales.jsx'
 import Manufacturing from './pages/Manufacturing.jsx'
-import Reports from './pages/Reports.jsx'
 
 const PAGES = [
   { id: 'dashboard', label: 'Dashboard', component: Dashboard },
@@ -22,6 +23,7 @@ const PAGES = [
   { id: 'sales', label: 'Sales', component: Sales },
   { id: 'manufacturing', label: 'Manufacturing', component: Manufacturing },
   { id: 'reports', label: 'Reports', component: Reports },
+  { id: 'quickbooks', label: 'QuickBooks', component: QuickBooks },
 ]
 
 export default function App() {
