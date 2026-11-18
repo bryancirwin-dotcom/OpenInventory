@@ -13,6 +13,9 @@ services:
       - SMTP_FROM=${SMTP_FROM:-ap@muddy-river.com}
       - SMTP_FROM_NAME=${SMTP_FROM_NAME:-Muddy River Outdoors}
       - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - SHOPIFY_SHOP=${SHOPIFY_SHOP:-}
+      - SHOPIFY_CLIENT_ID=${SHOPIFY_CLIENT_ID:-}
+      - SHOPIFY_CLIENT_SECRET=${SHOPIFY_CLIENT_SECRET:-}
 
 volumes:
   openinventory-data:
