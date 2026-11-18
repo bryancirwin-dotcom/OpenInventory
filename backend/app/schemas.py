@@ -122,6 +122,8 @@ class POUpdateIn(BaseModel):
     terms: Optional[str] = None
     required_date: Optional[str] = None
     promised_date: Optional[str] = None
+    vendor_id: Optional[int] = None
+    lines: Optional[List[POLineIn]] = None
 
 
 class POReceiveIn(BaseModel):
@@ -141,6 +143,13 @@ class POLineOut(BaseModel):
     unit_cost: float
 
 
+class PORevisionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    changed_at: datetime
+    summary: str
+
+
 class POOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
@@ -155,6 +164,7 @@ class POOut(BaseModel):
     created_at: datetime
     lines: List[POLineOut] = []
     total: float = 0.0
+    revisions: List[PORevisionOut] = []
 
 
 class SOLineIn(BaseModel):

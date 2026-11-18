@@ -20,6 +20,10 @@ def po_out(po: models.PurchaseOrder) -> schemas.POOut:
         promised_date=getattr(po, "promised_date", "") or "",
         created_at=po.created_at,
         lines=[], total=0.0,
+        revisions=[
+            schemas.PORevisionOut(id=r.id, changed_at=r.changed_at, summary=r.summary)
+            for r in (po.revisions or [])
+        ],
     )
     for line in po.lines:
         lo = schemas.POLineOut(
@@ -123,9 +127,29 @@ def cancel_po(po_id: int, db: Session = Depends(get_db)):
     if any(l.qty_received > 0 for l in po.lines):
         raise HTTPException(400, "Cannot cancel a PO with received lines")
     po.status = "cancelled"
+    db.add(models.PurchaseOrderRevision(po_id=po.id, summary="Cancelled"))
     db.commit()
     db.refresh(po)
     return po_out(po)
+
+
+def _match_lines(old_lines, new_lines):
+    """Pair old DB lines with incoming lines by item_id, in order."""
+    used_old = set()
+    pairs = []  # (old_line_or_None, new_line)
+    for nl in new_lines:
+        match = None
+        for i, l in enumerate(old_lines):
+            if i not in used_old and l.item_id == nl.item_id:
+                match = i
+                break
+        if match is not None:
+            used_old.add(match)
+            pairs.append((old_lines[match], nl))
+        else:
+            pairs.append((None, nl))
+    removed = [l for i, l in enumerate(old_lines) if i not in used_old]
+    return pairs, removed
 
 
 @router.put("/{po_id}", response_model=schemas.POOut)
@@ -133,16 +157,87 @@ def update_po(po_id: int, payload: schemas.POUpdateIn, db: Session = Depends(get
     po = db.query(models.PurchaseOrder).get(po_id)
     if not po:
         raise HTTPException(404, "Purchase order not found")
-    if payload.note is not None:
+    if po.status == "cancelled":
+        raise HTTPException(400, "Cannot edit a cancelled purchase order")
+
+    changes = []
+
+    if payload.vendor_id is not None and payload.vendor_id != po.vendor_id:
+        new_vendor = db.query(models.Vendor).get(payload.vendor_id)
+        if not new_vendor:
+            raise HTTPException(404, "Vendor not found")
+        old_name = po.vendor.name if po.vendor else str(po.vendor_id)
+        changes.append(f"vendor {old_name} → {new_vendor.name}")
+        po.vendor_id = payload.vendor_id
+
+    if payload.note is not None and payload.note != (po.note or ""):
+        changes.append("note updated")
         po.note = payload.note
-    if payload.terms is not None:
+
+    if payload.terms is not None and payload.terms != (po.terms or "Net 30"):
+        changes.append(f"terms {po.terms or 'Net 30'} → {payload.terms}")
         po.terms = payload.terms
-    if payload.required_date is not None:
-        po.required_date = payload.required_date
-    if payload.promised_date is not None:
-        po.promised_date = payload.promised_date
-    db.commit()
-    db.refresh(po)
+
+    for field in ("required_date", "promised_date"):
+        v = getattr(payload, field)
+        if v is not None and v != (getattr(po, field) or ""):
+            changes.append(f"{field.replace('_', ' ')} {getattr(po, field) or '—'} → {v or '—'}")
+            setattr(po, field, v)
+
+    if payload.lines is not None:
+        old_lines = list(po.lines)
+        for nl in payload.lines:
+            if nl.qty_ordered <= 0:
+                raise HTTPException(400, "Line qty must be positive")
+            if not db.query(models.Item).get(nl.item_id):
+                raise HTTPException(404, f"Item {nl.item_id} not found")
+        pairs, removed = _match_lines(old_lines, payload.lines)
+
+        for old, nl in pairs:
+            if old is None:
+                continue
+            if nl.qty_ordered < old.qty_received - 1e-9:
+                item = db.query(models.Item).get(old.item_id)
+                raise HTTPException(400, f"Cannot lower {item.sku if item else old.item_id} below its received qty ({old.qty_received})")
+        if removed:
+            blocked = [l for l in removed if l.qty_received > 0]
+            if blocked:
+                item = db.query(models.Item).get(blocked[0].item_id)
+                raise HTTPException(400, f"Cannot remove line {item.sku if item else blocked[0].item_id} — it has received qty")
+
+        for old, nl in pairs:
+            sku = old.item.sku if old is not None and old.item else (db.query(models.Item).get(nl.item_id).sku if nl.item_id else "?")
+            if old is None:
+                changes.append(f"+{sku} ×{nl.qty_ordered:g} @ ${nl.unit_cost:,.2f}")
+            else:
+                if abs(old.qty_ordered - nl.qty_ordered) > 1e-9:
+                    changes.append(f"{sku} qty {old.qty_ordered:g}→{nl.qty_ordered:g}")
+                if abs((old.unit_cost or 0) - (nl.unit_cost or 0)) > 1e-9:
+                    changes.append(f"{sku} cost ${(old.unit_cost or 0):,.2f}→${nl.unit_cost:,.2f}")
+        for l in removed:
+            sku = l.item.sku if l.item else str(l.item_id)
+            changes.append(f"-{sku} ×{l.qty_ordered:g}")
+
+        # rebuild the lines, carrying over received quantities for matched items
+        po.lines = []
+        db.flush()
+        for old, nl in pairs:
+            po.lines.append(models.PurchaseOrderLine(
+                item_id=nl.item_id, qty_ordered=nl.qty_ordered,
+                qty_received=old.qty_received if old else 0.0,
+                unit_cost=nl.unit_cost,
+            ))
+        # keep status consistent with fulfillment
+        if po.lines and all(l.qty_received >= l.qty_ordered for l in po.lines):
+            po.status = "received"
+        elif po.status == "received":
+            po.status = "ordered"
+
+    if changes:
+        db.add(models.PurchaseOrderRevision(
+            po_id=po.id, summary="Edited: " + "; ".join(changes)))
+        db.commit()
+        db.refresh(po)
     return po_out(po)
 
 

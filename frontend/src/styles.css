@@ -205,6 +205,22 @@ label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 3px
 }
 .chip.active .chip-count { background: var(--accent); color: #fff; }
 
+/* ---------- Amber notice ---------- */
+.amber-notice {
+  background: #fff8e1; border: 1px solid #f0df9a; color: #6b5800;
+  padding: 8px 10px; border-radius: 8px; font-size: 13px; margin-bottom: 10px;
+}
+
+/* ---------- Edit history ---------- */
+.revisions .revisions-list { list-style: none; margin: 0; padding: 0; }
+.revisions-list li {
+  display: flex; gap: 12px; padding: 6px 4px; font-size: 13px;
+  border-bottom: 1px solid var(--border);
+}
+.revisions-list li:last-child { border-bottom: none; }
+.rev-time { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 150px; }
+.rev-summary { color: var(--text); }
+
 /* ---------- Sortable table headers ---------- */
 .sortable-th { user-select: none; }
 .sort-btn {

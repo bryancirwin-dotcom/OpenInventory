@@ -98,6 +98,18 @@ class PurchaseOrder(Base):
 
     vendor = relationship("Vendor")
     lines = relationship("PurchaseOrderLine", back_populates="po", cascade="all, delete-orphan")
+    revisions = relationship("PurchaseOrderRevision", back_populates="po",
+                             cascade="all, delete-orphan", order_by="PurchaseOrderRevision.changed_at.desc()")
+
+
+class PurchaseOrderRevision(Base):
+    __tablename__ = "purchase_order_revisions"
+    id = Column(Integer, primary_key=True, index=True)
+    po_id = Column(Integer, ForeignKey("purchase_orders.id", ondelete="CASCADE"), nullable=False, index=True)
+    changed_at = Column(DateTime, default=datetime.utcnow)
+    summary = Column(Text, default="")
+
+    po = relationship("PurchaseOrder", back_populates="revisions")
 
 
 class PurchaseOrderLine(Base):

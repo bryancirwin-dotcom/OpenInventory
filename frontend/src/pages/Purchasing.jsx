@@ -12,6 +12,8 @@ export default function Purchasing({ onNavigate }) {
   const [viewingPO, setViewingPO] = useState(null)
   const [poFilter, setPoFilter] = useState('open')
   const [poEdit, setPoEdit] = useState(null)
+  const [poLinesEdit, setPoLinesEdit] = useState([])
+  const [poMode, setPoMode] = useState('view')
   const [emailing, setEmailing] = useState(false)
   const [showPdf, setShowPdf] = useState(false)
   const poSort = useSortable('po_number')
@@ -46,18 +48,60 @@ export default function Purchasing({ onNavigate }) {
       const p = await api.getPO(poId)
       setViewingPO(p)
       setShowPdf(false)
-      setPoEdit({ terms: p.terms, required_date: p.required_date, promised_date: p.promised_date, note: p.note })
+      setPoMode('view')
+      setPoEdit({ vendor_id: p.vendor_id, terms: p.terms, required_date: p.required_date, promised_date: p.promised_date, note: p.note })
+      setPoLinesEdit(p.lines.map((l) => ({
+        key: `l${l.id}`, item_id: l.item_id, qty_ordered: l.qty_ordered, unit_cost: l.unit_cost,
+        qty_received: l.qty_received, sku: l.sku, item_name: l.item_name,
+      })))
     } catch (e) { setError(e.message) }
   }
 
   async function savePOEdit() {
     setFormError('')
+    for (const l of poLinesEdit) {
+      if (!(Number(l.qty_ordered) > 0)) { setFormError('Every line needs a qty greater than zero'); return }
+      if (Number(l.qty_ordered) < Number(l.qty_received || 0)) { setFormError(`${l.sku} cannot go below its received qty (${l.qty_received})`); return }
+    }
     try {
-      const updated = await api.updatePO(viewingPO.id, poEdit)
+      const updated = await api.updatePO(viewingPO.id, {
+        vendor_id: poEdit.vendor_id ? Number(poEdit.vendor_id) : undefined,
+        terms: poEdit.terms,
+        required_date: poEdit.required_date,
+        promised_date: poEdit.promised_date,
+        note: poEdit.note,
+        lines: poLinesEdit.map((l) => ({ item_id: Number(l.item_id), qty_ordered: Number(l.qty_ordered), unit_cost: Number(l.unit_cost) })),
+      })
       setViewingPO(updated)
-      setNotice('Purchase order saved.')
+      setPoMode('view')
+      setPoEdit({ vendor_id: updated.vendor_id, terms: updated.terms, required_date: updated.required_date, promised_date: updated.promised_date, note: updated.note })
+      setPoLinesEdit(updated.lines.map((l) => ({
+        key: `l${l.id}`, item_id: l.item_id, qty_ordered: l.qty_ordered, unit_cost: l.unit_cost,
+        qty_received: l.qty_received, sku: l.sku, item_name: l.item_name,
+      })))
+      setNotice('Purchase order saved. Edit logged with a timestamp.')
       refresh()
     } catch (e) { setFormError(e.message) }
+  }
+
+  async function discardPOEdit() {
+    if (viewingPO) await openPO(viewingPO.id)
+  }
+
+  function setPoLine(key, patch) {
+    setPoLinesEdit((rows) => rows.map((l) => (l.key === key ? { ...l, ...patch } : l)))
+  }
+
+  function addPoLine() {
+    const it = items.find((i) => i.is_active) ?? items[0]
+    setPoLinesEdit((rows) => [...rows, {
+      key: `new${Date.now()}`, item_id: it?.id ?? '', qty_ordered: 1,
+      unit_cost: it?.unit_cost ?? 0, qty_received: 0, sku: it?.sku ?? '', item_name: it?.name ?? '',
+    }])
+  }
+
+  function removePoLine(key) {
+    setPoLinesEdit((rows) => rows.filter((l) => l.key !== key))
   }
 
   async function emailPurchaseOrder() {
@@ -271,20 +315,31 @@ export default function Purchasing({ onNavigate }) {
 
       {viewingPO && (
         <Modal title={`${viewingPO.po_number} — ${viewingPO.vendor_name}`} onClose={() => setViewingPO(null)}
-          size={showPdf ? 'wide' : 'default'}
-          footer={<>
+          size={showPdf || poMode === 'edit' ? 'wide' : 'default'}
+          footer={poMode === 'edit' ? <>
+            <button className="btn secondary" onClick={discardPOEdit}>Discard changes</button>
+            <button className="btn" onClick={savePOEdit}>Save PO</button>
+          </> : <>
             <button className="btn secondary" onClick={() => setShowPdf((v) => !v)}>{showPdf ? 'Hide PDF' : 'View PDF'}</button>
             <a className="btn secondary" href={`/api/purchase-orders/${viewingPO.id}/pdf?download=1`}>Download PDF</a>
             <button className="btn secondary" disabled={emailing} onClick={emailPurchaseOrder}>{emailing ? 'Sending…' : 'Email to vendor'}</button>
+            <button className="btn secondary" onClick={() => setPoMode('edit')}>Edit PO</button>
             <button className="btn" onClick={() => setViewingPO(null)}>Close</button>
           </>}>
           {showPdf ? (
             <iframe src={`/api/purchase-orders/${viewingPO.id}/pdf`} title="Purchase order PDF" className="pdf-frame" />
-          ) : <>
+          ) : poMode === 'edit' ? (
+          <>
           {formError && <div className="error">{formError}</div>}
+          {viewingPO.lines?.some((l) => l.qty_received > 0) && (
+            <div className="notice amber-notice">This PO has received quantities — received lines can't be removed or reduced below the received qty.</div>
+          )}
           <div className="detail-grid">
-            <div><label>Status</label><span className={`badge ${statusBadge(viewingPO.status)}`}>{viewingPO.status}</span></div>
-            <div><label>Created</label>{new Date(viewingPO.created_at).toLocaleString()}</div>
+            <div style={{ gridColumn: '1 / -1' }}><label>Vendor *</label>
+              <select style={{ width: '100%' }} value={poEdit?.vendor_id ?? ''} onChange={(e) => setPoEdit({ ...poEdit, vendor_id: e.target.value })}>
+                {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+              </select>
+            </div>
             <div><label>Required by</label><input type="date" style={{ width: '100%' }} value={poEdit?.required_date ?? ''} onChange={(e) => setPoEdit({ ...poEdit, required_date: e.target.value })} /></div>
             <div><label>Promised date</label><input type="date" style={{ width: '100%' }} value={poEdit?.promised_date ?? ''} onChange={(e) => setPoEdit({ ...poEdit, promised_date: e.target.value })} /></div>
             <div><label>Terms</label>
@@ -294,7 +349,55 @@ export default function Purchasing({ onNavigate }) {
             </div>
             <div><label>Note</label><input style={{ width: '100%' }} value={poEdit?.note ?? ''} onChange={(e) => setPoEdit({ ...poEdit, note: e.target.value })} placeholder="Delivery instructions, references…" /></div>
           </div>
-          <button className="btn small secondary" onClick={savePOEdit}>Save details</button>
+
+          <label>Lines</label>
+          <div style={{ overflow: 'auto' }}>
+            <table>
+              <thead><tr><th>Part</th><th className="num">Qty</th><th className="num">Recd</th><th className="num">Unit cost</th><th className="num">Amount</th><th></th></tr></thead>
+              <tbody>
+                {poLinesEdit.map((l) => (
+                  <tr key={l.key}>
+                    <td>
+                      <select
+                        value={l.item_id}
+                        disabled={Number(l.qty_received) > 0}
+                        onChange={(e) => {
+                          const it = items.find((i) => i.id === Number(e.target.value))
+                          setPoLine(l.key, { item_id: e.target.value, sku: it?.sku ?? '', item_name: it?.name ?? '', unit_cost: l.unit_cost || it?.unit_cost || 0 })
+                        }}>
+                        {items.map((i) => <option key={i.id} value={i.id}>{i.sku} — {i.name}</option>)}
+                      </select>
+                    </td>
+                    <td className="num"><input type="number" min="0" step="any" style={{ width: 70 }} value={l.qty_ordered}
+                      onChange={(e) => setPoLine(l.key, { qty_ordered: e.target.value })} /></td>
+                    <td className="num">{l.qty_received ?? 0}</td>
+                    <td className="num"><input type="number" min="0" step="0.01" style={{ width: 90 }} value={l.unit_cost}
+                      onChange={(e) => setPoLine(l.key, { unit_cost: e.target.value })} /></td>
+                    <td className="num">{money(Number(l.qty_ordered || 0) * Number(l.unit_cost || 0))}</td>
+                    <td><button className="btn small danger" disabled={Number(l.qty_received) > 0} title={Number(l.qty_received) > 0 ? 'Line has received qty' : 'Remove line'} onClick={() => removePoLine(l.key)}>✕</button></td>
+                  </tr>
+                ))}
+                {poLinesEdit.length === 0 && <tr><td colSpan={6} className="muted" style={{ padding: 12, textAlign: 'center' }}>No lines — add one below.</td></tr>}
+              </tbody>
+              <tfoot>
+                <tr><td colSpan={4} style={{ textAlign: 'right', fontWeight: 700 }}>Total</td>
+                  <td className="num" style={{ fontWeight: 700 }}>{money(poLinesEdit.reduce((a, l) => a + Number(l.qty_ordered || 0) * Number(l.unit_cost || 0), 0))}</td><td /></tr>
+              </tfoot>
+            </table>
+          </div>
+          <button className="btn small secondary mt" onClick={addPoLine}>+ Add line</button>
+          </>
+        ) : (
+          <>
+          {formError && <div className="error">{formError}</div>}
+          <div className="detail-grid">
+            <div><label>Status</label><span className={`badge ${statusBadge(viewingPO.status)}`}>{viewingPO.status}</span></div>
+            <div><label>Created</label>{new Date(viewingPO.created_at).toLocaleString()}</div>
+            <div><label>Required by</label>{viewingPO.required_date || '—'}</div>
+            <div><label>Promised</label>{viewingPO.promised_date || '—'}</div>
+            <div><label>Terms</label>{viewingPO.terms}</div>
+            <div><label>Note</label>{viewingPO.note || '—'}</div>
+          </div>
           <table className="mt">
             <thead><tr>
               <SortTh label="SKU" col="sku" sort={poLineSort} />
@@ -320,7 +423,23 @@ export default function Purchasing({ onNavigate }) {
               <tr><td colSpan={5} style={{ textAlign: 'right', fontWeight: 700 }}>Total</td><td className="num" style={{ fontWeight: 700 }}>{money(viewingPO.total)}</td></tr>
             </tfoot>
           </table>
-          </>}
+          <div className="panel revisions mt">
+            <h2>Edit history</h2>
+            {viewingPO.revisions?.length ? (
+              <ul className="revisions-list">
+                {viewingPO.revisions.map((r) => (
+                  <li key={r.id}>
+                    <span className="rev-time">{new Date(r.changed_at).toLocaleString()}</span>
+                    <span className="rev-summary">{r.summary}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">No edits yet — this matches the original version.</p>
+            )}
+          </div>
+          </>
+        )}
         </Modal>
       )}
 
