@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from .database import engine, Base, migrate
+from .database import engine, Base, migrate, SessionLocal, DATABASE_URL
 from .routers import (
     items, warehouses, stock, parties, purchasing, sales,
     manufacturing, production, dashboard, suggestions, mrp, vendor_parts, qbexport, reports_hub, shopify, settings,
@@ -11,6 +11,37 @@ from .routers import (
 
 Base.metadata.create_all(bind=engine)
 migrate()
+# Optional daily backup on startup, if enabled in settings
+try:
+    from . import settings_store
+    import shutil
+    from datetime import datetime
+    from sqlalchemy.engine import make_url
+    from .database import DATABASE_URL as _DB_URL
+    url = make_url(_DB_URL)
+    db_path = os.path.abspath(url.database) if url.drivername == "sqlite" and url.database else None
+    if db_path:
+        with SessionLocal() as db:
+            if settings_store.get_bool(db, "backup_on_start", True):
+                backup_dir = "/data/backups"
+                today = datetime.now().strftime("%Y%m%d")
+                existing = [f for f in os.listdir(backup_dir) if f.startswith(f"openinventory-{today}") and f.endswith(".db")] if os.path.isdir(backup_dir) else []
+                if not existing:
+                    os.makedirs(backup_dir, exist_ok=True)
+                    if os.path.isfile(db_path):
+                        dest = os.path.join(backup_dir, f"openinventory-{datetime.now().strftime('%Y%m%d-%H%M%S')}.db")
+                        shutil.copy2(db_path, dest)
+                        retention = settings_store.get_int(db, "backup_retention", 10)
+                        files = sorted([os.path.join(backup_dir, f) for f in os.listdir(backup_dir) if f.endswith(".db")],
+                                       key=os.path.getmtime, reverse=True)
+                        for old in files[retention:]:
+                            try:
+                                os.remove(old)
+                            except OSError:
+                                pass
+except Exception:
+    import traceback
+    traceback.print_exc()
 
 app = FastAPI(
     title="OpenInventory API",

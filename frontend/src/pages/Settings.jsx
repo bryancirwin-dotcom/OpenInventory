@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../api.js'
 
-const GROUP_ORDER = ['Company', 'Email', 'Shopify', 'Inventory', 'Features']
+const GROUP_ORDER = ['Company', 'Email', 'Shopify', 'Inventory', 'Features', 'Maintenance']
 
 export default function Settings() {
   const [data, setData] = useState(null)
@@ -11,6 +11,8 @@ export default function Settings() {
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
+  const [backups, setBackups] = useState(null)
+  const [backupBusy, setBackupBusy] = useState(false)
 
   async function refresh() {
     try {
@@ -23,6 +25,11 @@ export default function Settings() {
   }
 
   useEffect(() => { refresh() }, [])
+  useEffect(() => { if (activeGroup === 'Maintenance') loadBackups() }, [activeGroup])
+
+  async function loadBackups() {
+    try { setBackups(await api.getBackups()) } catch (e) { setError(e.message) }
+  }
 
   const groups = useMemo(() => {
     if (!data) return []
@@ -199,6 +206,64 @@ export default function Settings() {
                 <button className="btn secondary" onClick={previewImport} disabled={saving}>Preview import</button>
                 <button className="btn" onClick={importNow} disabled={saving}>Import from Shopify now</button>
               </div>
+            </>
+          )}
+
+          {activeGroup === 'Maintenance' && (
+            <>
+              <p className="muted" style={{ marginTop: 0 }}>Back up the database and restore previous backups. Backups live on the same Docker volume as the data, so they persist across rebuilds.</p>
+
+              <div className="cards" style={{ marginBottom: 12 }}>
+                <div className="card"><div className="label">Database</div><div className="value" style={{ fontSize: 16 }}>openinventory.db</div></div>
+                <div className="card"><div className="label">On server</div><div className="value" style={{ fontSize: 16 }}>{backups ? `${backups.length} backup(s)` : '…'}</div></div>
+              </div>
+
+              <div className="btn-row" style={{ marginBottom: 14 }}>
+                <a className="btn secondary" href="/api/settings/backup/download" download="openinventory.db">Download database</a>
+                <button className="btn" disabled={backupBusy} onClick={async () => {
+                  setBackupBusy(true)
+                  try {
+                    const r = await api.runBackup()
+                    setNotice(`Backup created: ${r.name} (${Math.round(r.bytes / 1024)} KB). Retention setting: ${r.kept}.`)
+                    await loadBackups()
+                  } catch (e) { setError(e.message) } finally { setBackupBusy(false) }
+                }}>{backupBusy ? 'Backing up…' : 'Backup now'}</button>
+              </div>
+
+              <table>
+                <thead><tr><th>Backup</th><th className="num">Size</th><th>Created</th><th></th></tr></thead>
+                <tbody>
+                  {(backups ?? []).map((b) => (
+                    <tr key={b.name}>
+                      <td><code>{b.name}</code></td>
+                      <td className="num">{(b.bytes / 1024).toFixed(0)} KB</td>
+                      <td>{new Date(b.mtime).toLocaleString()}</td>
+                      <td className="btn-row" style={{ flexWrap: 'nowrap' }}>
+                        <button className="btn small danger" onClick={async () => {
+                          if (!confirm(`Restore ${b.name}?\n\nThis REPLACES the live database on the next save. Unsaved counts are overwritten.`)) return
+                          setBackupBusy(true)
+                          try {
+                            await api.restoreBackup(b.name)
+                            setNotice(`Restored from ${b.name}.`)
+                            await refresh()
+                            await loadBackups()
+                          } catch (e) { setError(e.message) } finally { setBackupBusy(false) }
+                        }}>Restore</button>
+                        <button className="btn small secondary" onClick={async () => {
+                          if (!confirm(`Delete backup ${b.name}?`)) return
+                          setBackupBusy(true)
+                          try {
+                            await api.deleteBackup(b.name)
+                            setNotice(`Deleted ${b.name}.`)
+                            await loadBackups()
+                          } catch (e) { setError(e.message) } finally { setBackupBusy(false) }
+                        }}>Delete</button>
+                      </td>
+                    </tr>
+                  ))}
+                  {backups && backups.length === 0 && <tr><td colSpan={4} className="muted" style={{ padding: 20, textAlign: 'center' }}>No backups yet. Click "Backup now" above.</td></tr>}
+                </tbody>
+              </table>
             </>
           )}
 

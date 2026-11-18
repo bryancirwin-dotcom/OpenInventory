@@ -104,6 +104,18 @@ export const api = {
   reportProductionCost: () => request('/reports/production-cost'),
   reportStockAging: () => request('/reports/stock-aging'),
   reportScorecard: () => request('/reports/scorecard'),
+  getBackups: () => request('/settings/backups'),
+  runBackup: () => request('/settings/backup/run', { method: 'POST' }),
+  restoreBackup: (name) => request('/settings/backup/restore', { method: 'POST', body: { name } }),
+  deleteBackup: (name) => request(`/settings/backups/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  uploadRestore: (file) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return fetch('/api/settings/backup/restore-upload', { method: 'POST', body: fd }).then(async (res) => {
+      if (!res.ok) { let detail = res.statusText; try { detail = (await res.json()).detail ?? detail } catch {} throw new Error(typeof detail === 'string' ? detail : detail) }
+      return res.json()
+    })
+  },
   getSettings: () => request('/settings'),
   updateSettings: (values) => request('/settings', { method: 'PUT', body: { values } }),
   testSmtp: () => request('/settings/test-smtp', { method: 'POST' }),

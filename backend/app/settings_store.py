@@ -106,9 +106,13 @@ CATALOG: list[dict[str, Any]] = [
     {"key": "feature_quickbooks_export", "group": "Features", "type": "bool", "label": "QuickBooks export",  "default": "true",  "help": "If off, the QuickBooks export page is hidden."},
     {"key": "feature_bulk_operations",   "group": "Features", "type": "bool", "label": "Bulk operations",    "default": "true",  "help": "If off, the Bulk Inventory page is hidden."},
     {"key": "feature_writeoffs",         "group": "Features", "type": "bool", "label": "Write-off tracking", "default": "true",  "help": "If off, the Write-offs page is hidden."},
+
+    # ---- Maintenance ----
+    {"key": "backup_retention",     "group": "Maintenance", "type": "int", "label": "Backups to keep", "default": "10", "help": "When creating a new backup, the /data/backups folder is pruned to this many most-recent files. Set to 0 to disable pruning."},
+    {"key": "backup_on_start",       "group": "Maintenance", "type": "bool", "label": "Auto-backup on container start", "default": "true", "help": "Ccreate/refresh a timestamped backup in /data/backups each time the app starts, iff one doesn't already exist for today."},
 ]
 
-GROUPS = ["Company", "Email", "Shopify", "Inventory", "Features"]
+GROUPS = ["Company", "Email", "Shopify", "Inventory", "Features", "Maintenance"]
 
 
 def catalog() -> list[dict]:

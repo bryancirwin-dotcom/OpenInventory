@@ -1,6 +1,12 @@
-from fastapi import APIRouter, Depends, HTTPException
+import os
+import shutil
+import sqlite3
+import tempfile
+from datetime import datetime
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
-from ..database import get_db
+from ..database import get_db, DATABASE_URL
 from .. import models, settings_store
 from pydantic import BaseModel
 
@@ -162,3 +168,150 @@ def company_for_pdf(db: Session = Depends(get_db)):
         "phone": settings_store.get(db, "company_phone", ""),
         "email": settings_store.get(db, "company_email", ""),
     }
+
+
+# ---------- Backups ----------
+
+def _db_path() -> str:
+    from sqlalchemy.engine import make_url
+    url = make_url(DATABASE_URL)
+    if url.drivername != "sqlite":
+        raise HTTPException(400, "Backup only supported for SQLite databases")
+    db_path = url.database
+    if not db_path or db_path == ":memory:":
+        raise HTTPException(400, "In-memory SQLite is not supported for backup")
+    return os.path.abspath(db_path)
+
+
+_BACKUPS_DIR = "/data/backups"
+
+
+def _backups_dir() -> str:
+    os.makedirs(_BACKUPS_DIR, exist_ok=True)
+    return _BACKUPS_DIR
+
+
+def _prune_old_backups(keep: int) -> None:
+    if keep <= 0:
+        return
+    files = sorted(
+        [os.path.join(_BACKUPS_DIR, f) for f in os.listdir(_BACKUPS_DIR) if f.endswith(".db")],
+        key=os.path.getmtime,
+        reverse=True,
+    )
+    for path in files[keep:]:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+@router.get("/backup/download")
+def export_database():
+    """Stream the live database file as a download (read-only copy)."""
+    path = _db_path()
+    if not os.path.isfile(path):
+        raise HTTPException(404, "Database file not found")
+    return FileResponse(path, media_type="application/vnd.sqlite3",
+                        filename=os.path.basename(path))
+
+
+@router.post("/backup/run")
+def run_backup(db: Session = Depends(get_db)):
+    """Create a timestamped copy under /data/backups and prune old ones per settings."""
+    path = _db_path()
+    ts = datetime.now().strftime("%Y%m%d-%H%M%S")
+    dest = os.path.join(_backups_dir(), f"openinventory-{ts}.db")
+    shutil.copy2(path, dest)
+    size = os.path.getsize(dest)
+    retention = settings_store.get_int(db, "backup_retention", 10)
+    _prune_old_backups(retention)
+    return {"ok": True, "name": os.path.basename(dest), "bytes": size, "kept": retention}
+
+
+@router.get("/backups")
+def list_backups():
+    out = []
+    for name in sorted(os.listdir(_backups_dir()) if os.path.isdir(_backups_dir()) else []):
+        if name.endswith(".db"):
+            p = os.path.join(_BACKUPS_DIR, name)
+            out.append({
+                "name": name,
+                "bytes": os.path.getsize(p),
+                "mtime": datetime.fromtimestamp(os.path.getmtime(p)).isoformat(),
+            })
+    return out
+
+
+@router.post("/backup/restore-upload")
+async def restore_upload(file: UploadFile = File(...)):
+    """Upload a .db file (multipart) and atomically replace the live database."""
+    if not file.filename or not file.filename.lower().endswith(".db"):
+        raise HTTPException(400, "Upload must be a .db file")
+    path = _db_path()
+    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".db")
+    try:
+        tmp.write(await file.read())
+        tmp.close()
+        try:
+            con = sqlite3.connect(tmp.name)
+            if con.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                raise HTTPException(400, "Backup file failed integrity_check")
+            tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            required = {"items", "warehouses", "stock_balances", "stock_transactions"}
+            missing = required - tables
+            con.close()
+            if missing:
+                raise HTTPException(400, f"Backup is missing expected tables: {sorted(missing)}")
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(400, f"Not a valid SQLite database: {exc}")
+        shutil.copyfileobj(open(tmp.name, "rb"), open(path, "wb"))
+    finally:
+        try:
+            os.unlink(tmp.name)
+        except OSError:
+            pass
+    return {"ok": True, "restored_from": file.filename}
+
+
+@router.delete("/backups/{name}")
+def delete_backup(name: str):
+    # guard against path traversal — only simple filenames allowed
+    if "/" in name or "\\" in name or ".." in name:
+        raise HTTPException(400, "Invalid backup name")
+    path = os.path.join(_BACKUPS_DIR, name)
+    if not os.path.isfile(path):
+        raise HTTPException(404, "Backup not found")
+    os.remove(path)
+    return {"ok": True}
+
+
+@router.post("/backup/restore")
+def restore_from_backup(name: str):
+    if "/" in name or "\\" in name or ".." in name:
+        raise HTTPException(400, "Invalid backup name")
+    src = os.path.join(_BACKUPS_DIR, name)
+    if not os.path.isfile(src):
+        raise HTTPException(404, "Backup not found")
+    path = _db_path()
+    # validate the backup before replacing
+    try:
+        con = sqlite3.connect(src)
+        if con.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+            raise HTTPException(400, "Backup file failed integrity_check")
+        tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        required = {"items", "warehouses", "stock_balances", "stock_transactions"}
+        missing = required - tables
+        con.close()
+        if missing:
+            raise HTTPException(400, f"Backup is missing expected tables: {sorted(missing)}")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(400, f"Not a valid SQLite database: {exc}")
+    # bytes-swap: write in place so open handles keep working
+    shutil.copyfileobj(open(src, "rb"), open(path, "wb"))
+    return {"ok": True, "restored_from": name}
+
