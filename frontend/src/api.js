@@ -46,6 +46,7 @@ export const api = {
       return res.json()
     })
   },
+  photoFromUrl: (id, url) => request(`/items/${id}/photo-from-url`, { method: 'POST', body: { url } }),
   deletePhoto: (id) => request(`/items/${id}/photo`, { method: 'DELETE' }),
   deleteItem: (id) => request(`/items/${id}`, { method: 'DELETE' }),
 

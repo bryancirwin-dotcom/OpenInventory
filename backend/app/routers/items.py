@@ -75,25 +75,69 @@ def item_photo(item_id: int, db: Session = Depends(get_db)):
                     headers={"Cache-Control": "public, max-age=300"})
 
 
+def _process_photo(db: Session, data: bytes) -> bytes:
+    """Decode raw image bytes, apply settings (max dimension + JPEG quality), return JPEG bytes."""
+    from io import BytesIO
+    from PIL import Image
+    try:
+        img = Image.open(BytesIO(data))
+        img.load()
+    except Exception:
+        raise HTTPException(400, "That file is not a readable image")
+    img = img.convert("RGB")
+    try:
+        from ..settings_store import get_int as settings_get_int
+        max_w = max(64, settings_get_int(db, "image_max_width", 1600))
+        quality = max(50, min(95, settings_get_int(db, "image_quality", 85)))
+    except Exception:
+        max_w, quality = 1600, 85
+    if max(img.size) > max_w:
+        img.thumbnail((max_w, max_w), Image.LANCZOS)
+    buf = BytesIO()
+    img.save(buf, "JPEG", quality=quality, optimize=True)
+    return buf.getvalue()
+
+
 @router.post("/{item_id}/photo", response_model=schemas.ItemOut)
 async def upload_item_photo(item_id: int, file: UploadFile = File(...), db: Session = Depends(get_db)):
     item = db.query(models.Item).get(item_id)
     if not item:
         raise HTTPException(404, "Item not found")
     data = await file.read()
+    item.photo = _process_photo(db, data)
+    db.commit()
+    db.refresh(item)
+    return item_out(db, item)
+
+
+@router.post("/{item_id}/photo-from-url", response_model=schemas.ItemOut)
+def upload_item_photo_from_url(item_id: int,
+                                payload: dict,
+                                db: Session = Depends(get_db)):
+    """Download an image from a URL and set it as the item's photo. Supported: http/https URLs."""
+    item = db.query(models.Item).get(item_id)
+    if not item:
+        raise HTTPException(404, "Item not found")
+    url = str(payload.get("url") or "").strip()
+    if not (url.startswith("http://") or url.startswith("https://")):
+        raise HTTPException(400, "url must be http:// or https://")
+    import httpx
     try:
-        from io import BytesIO
-        from PIL import Image
-        img = Image.open(BytesIO(data))
-        img.load()
-    except Exception:
-        raise HTTPException(400, "That file is not a readable image")
-    img = img.convert("RGB")
-    if max(img.size) > 1600:
-        img.thumbnail((1600, 1600), Image.LANCZOS)
-    buf = BytesIO()
-    img.save(buf, "JPEG", quality=85, optimize=True)
-    item.photo = buf.getvalue()
+        r = httpx.get(url, timeout=20.0, follow_redirects=True, headers={"User-Agent": "OpenInventory/1.0"})
+        r.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(400, f"The URL returned HTTP {exc.response.status_code}")
+    except Exception as exc:
+        raise HTTPException(400, f"Failed to fetch that URL: {exc}")
+    content_type = (r.headers.get("content-type") or "").split(";")[0].strip().lower()
+    data = r.content
+    if not content_type.startswith("image/"):
+        raise HTTPException(400, f"That URL returned {content_type or 'an unknown content type'}, not an image")
+    if len(data) > 15_000_000:
+        raise HTTPException(400, f"Image is too large ({len(data) // 1_000_000} MB > 15 MB limit)")
+    if len(data) < 64:
+        raise HTTPException(400, "That URL returned a suspiciously small file")
+    item.photo = _process_photo(db, data)
     db.commit()
     db.refresh(item)
     return item_out(db, item)

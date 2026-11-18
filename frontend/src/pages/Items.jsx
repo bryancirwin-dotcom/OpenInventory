@@ -40,6 +40,7 @@ export default function Items({ onNavigate }) {
   const [allItems, setAllItems] = useState([])
   const [photoBusy, setPhotoBusy] = useState(false)
   const [photoError, setPhotoError] = useState('')
+  const [photoUrl, setPhotoUrl] = useState('')
 
   useEffect(() => {
     if (editing) api.listItems('', true).then(setAllItems).catch(() => {})
@@ -59,6 +60,24 @@ export default function Items({ onNavigate }) {
     } finally {
       setPhotoBusy(false)
       e.target.value = ''
+    }
+  }
+
+  async function fetchPhotoFromUrl() {
+    const url = photoUrl.trim()
+    if (!url || !editing?.id) return
+    if (!/^https?:\/\//i.test(url)) { setPhotoError('URL must start with http:// or https://'); return }
+    setPhotoBusy(true)
+    setPhotoError('')
+    try {
+      const fresh = await api.photoFromUrl(editing.id, url)
+      setEditing((cur) => cur ? { ...cur, has_photo: fresh.has_photo, photo_size: fresh.photo_size } : cur)
+      setPhotoUrl('')
+      refresh()
+    } catch (err) {
+      setPhotoError(err.message)
+    } finally {
+      setPhotoBusy(false)
     }
   }
 
@@ -276,6 +295,22 @@ export default function Items({ onNavigate }) {
                   )}
                 </div>
               </div>
+              {editing.id && (
+                <div className="url-fetch-row" style={{ marginTop: 8, display: 'flex', gap: 6 }}>
+                  <input
+                    type="url"
+                    placeholder="Paste image URL (e.g. vendor or Shopify CDN link)…"
+                    value={photoUrl}
+                    disabled={photoBusy}
+                    onChange={(e) => setPhotoUrl(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); fetchPhotoFromUrl() } }}
+                    style={{ flex: 1 }}
+                  />
+                  <button className="btn small secondary" type="button" disabled={photoBusy || !photoUrl.trim()} onClick={fetchPhotoFromUrl}>
+                    {photoBusy ? 'Working…' : 'Fetch'}
+                  </button>
+                </div>
+              )}
               {photoError && <div className="error">{photoError}</div>}
             </div>
           ) : (

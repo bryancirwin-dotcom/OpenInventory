@@ -107,12 +107,22 @@ CATALOG: list[dict[str, Any]] = [
     {"key": "feature_bulk_operations",   "group": "Features", "type": "bool", "label": "Bulk operations",    "default": "true",  "help": "If off, the Bulk Inventory page is hidden."},
     {"key": "feature_writeoffs",         "group": "Features", "type": "bool", "label": "Write-off tracking", "default": "true",  "help": "If off, the Write-offs page is hidden."},
 
+    # ---- Images ----
+    {"key": "image_max_width", "group": "Images", "type": "int", "label": "Max image size (px)", "default": "1600", "help": "Photos larger than this (uploaded or fetched from a URL) are scaled down to fit within this many pixels on the longest side. Smaller images are never enlarged."},
+    {"key": "image_quality",   "group": "Images", "type": "int", "label": "JPEG quality",       "default": "85",   "help": "JPEG quality used when saving item photos (50–95). Lower = smaller file."},
+
+    # ---- QuickBooks ----
+    {"key": "export_qbo_cogs_account",    "group": "QuickBooks", "type": "text", "label": "COGS account",        "default": "Cost of Goods Sold", "help": "Account used as the COGS account in the Items CSV export."},
+    {"key": "export_qbo_income_account",  "group": "QuickBooks", "type": "text", "label": "Income / sales account", "default": "Sales",             "help": "Account used as the Income account in the Items CSV export."},
+    {"key": "export_qbo_asset_account",   "group": "QuickBooks", "type": "text", "label": "Inventory asset account", "default": "Inventory Asset",  "help": "Account used as the Asset account in the Items CSV export."},
+    {"key": "export_qbo_include_services","group": "QuickBooks", "type": "bool", "label": "Include services in Items CSV", "default": "true",   "help": "When off, service-type items (labor etc.) are omitted from the QuickBooks Items CSV."},
+
     # ---- Maintenance ----
     {"key": "backup_retention",     "group": "Maintenance", "type": "int", "label": "Backups to keep", "default": "10", "help": "When creating a new backup, the /data/backups folder is pruned to this many most-recent files. Set to 0 to disable pruning."},
-    {"key": "backup_on_start",       "group": "Maintenance", "type": "bool", "label": "Auto-backup on container start", "default": "true", "help": "Ccreate/refresh a timestamped backup in /data/backups each time the app starts, iff one doesn't already exist for today."},
+    {"key": "backup_on_start",      "group": "Maintenance", "type": "bool", "label": "Auto-backup on container start", "default": "true", "help": "Create/refresh a timestamped backup in /data/backups each time the app starts, if one doesn't already exist for today."},
 ]
 
-GROUPS = ["Company", "Email", "Shopify", "Inventory", "Features", "Maintenance"]
+GROUPS = ["Company", "Email", "Shopify", "Inventory", "Images", "QuickBooks", "Features", "Maintenance"]
 
 
 def catalog() -> list[dict]:

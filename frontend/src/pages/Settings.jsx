@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../api.js'
 
-const GROUP_ORDER = ['Company', 'Email', 'Shopify', 'Inventory', 'Features', 'Maintenance']
+const GROUP_ORDER = ['Company', 'Email', 'Shopify', 'Inventory', 'Images', 'QuickBooks', 'Features', 'Maintenance']
 
 export default function Settings() {
   const [data, setData] = useState(null)
@@ -117,6 +117,12 @@ export default function Settings() {
           {activeGroup === 'Email' && (
             <p className="muted" style={{ marginTop: 0 }}>Used for vendor emails from purchase orders. Weekly POs needs this to actually reach vendors.</p>
           )}
+          {activeGroup === 'Images' && (
+            <p className="muted" style={{ marginTop: 0 }}>Controls how item photos are stored when you upload a file or fetch one from a URL (Items → edit an item → Photo). Changes apply to new photos only.</p>
+          )}
+          {activeGroup === 'QuickBooks' && (
+            <p className="muted" style={{ marginTop: 0 }}>Account names written into the QuickBooks Items CSV, and whether service items are included. Download the CSVs from Settings → Maintenance → Exports.</p>
+          )}
 
           {fields.map((field) => {
             const key = field.key
@@ -211,8 +217,19 @@ export default function Settings() {
 
           {activeGroup === 'Maintenance' && (
             <>
-              <p className="muted" style={{ marginTop: 0 }}>Back up the database and restore previous backups. Backups live on the same Docker volume as the data, so they persist across rebuilds.</p>
+              <p className="muted" style={{ marginTop: 0 }}>Back up the database and restore previous backups, or download exports to bring into other tools. Backups live on the same Docker volume as the data, so they persist across rebuilds.</p>
 
+              <h2 style={{ fontSize: 15, margin: '4px 0 8px' }}>Exports</h2>
+              <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>QuickBooks-importable CSVs. Account mapping is set in the QuickBooks tab. For the full valuation and reports, open Reports in the sidebar.</p>
+              <div className="btn-row" style={{ marginBottom: 16 }}>
+                <a className="btn secondary" href="/api/quickbooks/items.csv" download>Items CSV</a>
+                <a className="btn secondary" href="/api/quickbooks/vendors.csv" download>Vendors CSV</a>
+                <a className="btn secondary" href="/api/quickbooks/customers.csv" download>Customers CSV</a>
+                <a className="btn secondary" href="/api/quickbooks/open-purchase-orders.csv" download>Open POs CSV</a>
+                <a className="btn secondary" href="/api/quickbooks/open-sales-orders.csv" download>Open SOs CSV</a>
+              </div>
+
+              <h2 style={{ fontSize: 15, margin: '4px 0 8px' }}>Backups</h2>
               <div className="cards" style={{ marginBottom: 12 }}>
                 <div className="card"><div className="label">Database</div><div className="value" style={{ fontSize: 16 }}>openinventory.db</div></div>
                 <div className="card"><div className="label">On server</div><div className="value" style={{ fontSize: 16 }}>{backups ? `${backups.length} backup(s)` : '…'}</div></div>

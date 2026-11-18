@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from .. import models
 from ..services import total_qty
+from ..settings_store import get as settings_get, get_bool as settings_get_bool
 
 router = APIRouter(prefix="/api/quickbooks", tags=["quickbooks"])
 
@@ -37,13 +38,20 @@ def _money(n):
 
 @router.get("/items.csv")
 def export_items(db: Session = Depends(get_db)):
+    items_q = db.query(models.Item).filter(models.Item.is_active.is_(True))
+    if not settings_get_bool(db, "export_qbo_include_services", True):
+        items_q = items_q.filter(models.Item.item_type != "service")
+    items_q = items_q.order_by(models.Item.sku)
+    cogs = settings_get(db, "export_qbo_cogs_account", "Cost of Goods Sold") or "Cost of Goods Sold"
+    income = settings_get(db, "export_qbo_income_account", "Sales") or "Sales"
+    asset = settings_get(db, "export_qbo_asset_account", "Inventory Asset") or "Inventory Asset"
     rows = [[
         "Item Name", "Item Type", "Description", "Cost", "Sales Price",
         "Quantity On Hand", "Reorder Point", "Preferred Vendor",
         "Unit of Measure", "Manufacturer's Part Number", "Barcode",
         "Class", "COGS Account", "Income Account", "Asset Account",
     ]]
-    items = db.query(models.Item).filter(models.Item.is_active.is_(True)).order_by(models.Item.sku).all()
+    items = items_q.all()
     for i in items:
         # preferred vendor = vendor with a preferred flag for this item, else last PO vendor
         pv = db.query(models.VendorPart).filter(
@@ -55,7 +63,8 @@ def export_items(db: Session = Depends(get_db)):
         rows.append([
             i.name,
             "Inventory Part" if i.item_type == "stock" else
-            ("Inventory Assembly" if i.item_type == "assembly" else "Non-Inventory Part"),
+            ("Inventory Assembly" if i.item_type == "assembly" else
+             ("Service" if i.item_type == "service" else "Non-Inventory Part")),
             i.description.replace("\n", " ") if i.description else i.name,
             _money(i.unit_cost), _money(i.unit_price),
             f"{total_qty(db, i.id):g}", f"{i.reorder_level:g}",
@@ -64,7 +73,7 @@ def export_items(db: Session = Depends(get_db)):
             "",
             i.barcode or "",
             i.category or "",
-            "Cost of Goods Sold", "Sales", "Inventory Asset",
+            cogs, income, asset,
         ])
     return _csv_response(f"quickbooks-items-{datetime.utcnow():%Y%m%d}.csv", rows)
 
