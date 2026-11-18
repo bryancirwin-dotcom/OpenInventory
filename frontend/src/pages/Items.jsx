@@ -15,10 +15,27 @@ export default function Items({ onNavigate }) {
   const [includeInactive, setIncludeInactive] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [editing, setEditing] = useState(null) // item being edited, or emptyItem for new
+  const [skuHelper, setSkuHelper] = useState(null) // null | 'choose' | 'new' | 'super'
+  const [skuPrefix, setSkuPrefix] = useState('20')
+  const [skuSuggest, setSkuSuggest] = useState('')
+  const [supersearch, setSupersearch] = useState('')
+  const [superItem, setSuperItem] = useState(null)
+  const [editing, setEditing] = useState(null)
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
   const sort = useSortable('sku')
+
+  useEffect(() => {
+    if (skuHelper === 'new' && skuPrefix.trim()) {
+      api.suggestSku({ prefix: skuPrefix.trim() }).then((d) => setSkuSuggest(d.sku)).catch(() => setSkuSuggest(''))
+    }
+  }, [skuHelper, skuPrefix])
+
+  useEffect(() => {
+    if (skuHelper === 'super' && superItem) {
+      api.suggestSku({ supersede_sku: superItem.sku }).then((d) => setSkuSuggest(d.sku)).catch(() => setSkuSuggest(''))
+    }
+  }, [skuHelper, superItem])
 
   const [allItems, setAllItems] = useState([])
   const [photoBusy, setPhotoBusy] = useState(false)
@@ -121,7 +138,7 @@ export default function Items({ onNavigate }) {
         <label style={{ display: 'flex', alignItems: 'center', gap: 6, margin: 0 }}>
           <input type="checkbox" checked={includeInactive} onChange={(e) => setIncludeInactive(e.target.checked)} /> Show inactive
         </label>
-        <button className="btn" onClick={() => { setFormError(''); setPhotoError(''); setEditing({ ...emptyItem }) }}>+ New item</button>
+        <button className="btn" onClick={() => { setFormError(''); setPhotoError(''); setSkuHelper('choose'); setSkuSuggest(''); setSuperItem(null); setSupersearch('') }}>+ New item</button>
       </div>
 
       {error && <div className="error">{error}</div>}
@@ -169,6 +186,68 @@ export default function Items({ onNavigate }) {
           </tbody>
         </table>
       </div>
+
+      {skuHelper === 'choose' && (
+        <Modal title="Create item" onClose={() => setSkuHelper(null)}>
+          <p className="muted" style={{ marginTop: 0 }}>Is this a new part number, or a supersession of an existing one?</p>
+          <div className="btn-row" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+            <button className="btn" onClick={() => { setSkuHelper('new'); setSkuSuggest('') }}>New part number</button>
+            <button className="btn secondary" onClick={() => { setSkuHelper('super'); setSuperItem(null); setSupersearch(''); setSkuSuggest('') }}>Supersession (existing part is being replaced)</button>
+            <button className="btn secondary" onClick={() => { setSkuHelper(null); setSkuSuggest(''); setEditing({ ...emptyItem }) }}>Blank form (enter everything manually)</button>
+          </div>
+        </Modal>
+      )}
+
+      {skuHelper === 'new' && (
+        <Modal title="New part number" onClose={() => setSkuHelper(null)}
+          footer={<>
+            <button className="btn secondary" onClick={() => setSkuHelper('choose')}>Back</button>
+            <button className="btn" disabled={!skuSuggest} onClick={() => { setEditing({ ...emptyItem, sku: skuSuggest }); setSkuHelper(null) }}>Continue →</button>
+          </>}>
+          <p className="muted" style={{ marginTop: 0 }}>Pick a prefix — the system will suggest the next sequential number in that family.</p>
+          <div className="form-grid">
+            <div><label>Prefix</label>
+              <select style={{ width: '100%' }} value={skuPrefix} onChange={(e) => setSkuPrefix(e.target.value)}>
+                {['20', '21', '23', '25', '26', '27', '28', '29', '30', '31', '40', '41', '50', '51', '00'].map((p) => <option key={p} value={p}>{p}</option>)}
+                <option value={skuPrefix}>{skuPrefix} (custom)</option>
+              </select>
+            </div>
+            <div><label>Or type a custom prefix</label><input value={skuPrefix} onChange={(e) => setSkuPrefix(e.target.value)} /></div>
+          </div>
+          <div className="form-row"><label>Suggested part number</label>
+            <code style={{ fontSize: 20, display: 'block', padding: '8px 10px', background: '#eef3ff', border: '1px solid #cdd9f0', borderRadius: 6 }}>{skuSuggest || '—'}</code>
+          </div>
+        </Modal>
+      )}
+
+      {skuHelper === 'super' && (
+        <Modal title="Superseason — replace an existing part" onClose={() => setSkuHelper(null)}
+          footer={<>
+            <button className="btn secondary" onClick={() => setSkuHelper('choose')}>Back</button>
+            <button className="btn" disabled={!superItem || !skuSuggest} onClick={() => { setEditing({ ...emptyItem, sku: skuSuggest, superseded_by: superItem.id }); setSkuHelper(null) }}>Continue →</button>
+          </>}>
+          <p className="muted" style={{ marginTop: 0 }}>Pick the part this one supersedes. The new part number picks up in the same prefix family.</p>
+          <div className="form-row"><label>Search part to supersede</label>
+            <input value={supersearch} onChange={(e) => setSupersearch(e.target.value)} placeholder="Type SKU or name…" autoFocus />
+          </div>
+          <div style={{ maxHeight: 220, overflow: 'auto' }}>
+            {allItems.filter((i) => {
+              if (!supersearch.trim()) return true
+              const q = supersearch.toLowerCase()
+              return i.sku.toLowerCase().includes(q) || i.name.toLowerCase().includes(q)
+            }).slice(0, 30).map((i) => (
+              <button key={i.id} className={`super-pick${superItem?.id === i.id ? ' active' : ''}`} onClick={() => setSuperItem(i)}>
+                <span className="linklike">{i.sku}</span>
+                <span className="muted" style={{ fontSize: 12 }}>{i.name}</span>
+              </button>
+            ))}
+          </div>
+          <div className="form-row" style={{ marginTop: 10 }}><label>New part number (auto)</label>
+            <code style={{ fontSize: 20, display: 'block', padding: '8px 10px', background: '#eef3ff', border: '1px solid #cdd9f0', borderRadius: 6 }}>{superItem ? (skuSuggest || 'Computing…') : '—'}</code>
+            {superItem && <p className="muted" style={{ fontSize: 12 }}>Will supersede: {superItem.sku} — {superItem.name}</p>}
+          </div>
+        </Modal>
+      )}
 
       {editing && (
         <Modal title={editing.id ? `Edit ${editing.sku}` : 'New item'} onClose={() => setEditing(null)}

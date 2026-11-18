@@ -3,6 +3,11 @@ from typing import Optional, List
 from pydantic import BaseModel, ConfigDict
 
 
+class SuggestSkuIn(BaseModel):
+    prefix: str = ""
+    supersede_sku: Optional[str] = None
+
+
 class ItemIn(BaseModel):
     sku: str
     name: str

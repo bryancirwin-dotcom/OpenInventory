@@ -110,6 +110,36 @@ def delete_item_photo(item_id: int, db: Session = Depends(get_db)):
     return item_out(db, item)
 
 
+@router.get("/suggest-sku", response_model=dict)
+def suggest_sku(prefix: str = "", supersede_sku: str = "", db: Session = Depends(get_db)):
+    """Suggest the next sequential SKU for a prefix (or for the same family as a superseded part)."""
+    import re
+    if supersede_sku:
+        ref = db.query(models.Item).filter(models.Item.sku == supersede_sku).first()
+        if not ref:
+            raise HTTPException(404, f"SKU {supersede_sku!r} not found")
+        # derive prefix from reference SKU
+        m = re.match(r"^([A-Za-z0-9]+)-", ref.sku)
+        if not m:
+            raise HTTPException(400, "SKU must start with PREFIX-")
+        prefix = m.group(1)
+    if not prefix:
+        raise HTTPException(400, "prefix or supersede_sku required")
+
+    pattern = re.compile(rf"^{re.escape(prefix)}-(\d+)")
+    max_base = 0
+    for sku, in db.query(models.Item.sku).all():
+        m = pattern.match(sku)
+        if m:
+            max_base = max(max_base, int(m.group(1)))
+    new_base = max_base + 1 if max_base else 1
+    # keep consistent width: 4 digits for big families, shorter if family uses 3-digit base and max>=100
+    width = max(4, len(str(max_base)) if max_base else 4)
+    if max_base and len(str(max_base)) <= 3 and max_base < 100:
+        width = 3
+    return {"prefix": prefix, "sku": f"{prefix}-{new_base:0{width}d}", "base": new_base}
+
+
 @router.get("/by-barcode/{barcode}", response_model=schemas.ItemOut)
 def by_barcode(barcode: str, db: Session = Depends(get_db)):
     item = db.query(models.Item).filter(models.Item.barcode == barcode).first()

@@ -25,6 +25,11 @@ export const api = {
   listItems: (search = '', includeInactive = false) =>
     request(`/items?search=${encodeURIComponent(search)}&include_inactive=${includeInactive}`),
   itemDetail: (id) => request(`/items/${id}/detail`),
+  suggestSku: (params) => {
+    const qs = new URLSearchParams()
+    for (const [k, v] of Object.entries(params)) if (v) qs.set(k, v)
+    return request(`/items/suggest-sku?${qs.toString()}`)
+  },
   listCategories: () => request('/items/categories'),
   createItem: (item) => request('/items', { method: 'POST', body: item }),
   updateItem: (id, item) => request(`/items/${id}`, { method: 'PUT', body: item }),
