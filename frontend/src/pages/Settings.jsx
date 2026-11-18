@@ -66,6 +66,24 @@ export default function Settings() {
     } catch (e) { setError(e.message) } finally { setSaving(false) }
   }
 
+  async function previewImport() {
+    setSaving(true)
+    try {
+      const res = await api.shopifyImport(true)
+      setNotice(`Preview: ${res.product_count} products, ${res.variants_with_sku} variants with SKU, ${res.variants_no_sku} without, ${res.unmapped_skus_in_oi} unknown in OI, ${res.locations_total} locations (${res.locations_mapped} mapped).`)
+    } catch (e) { setError(e.message) } finally { setSaving(false) }
+  }
+
+  async function importNow() {
+    if (!confirm('Import all Shopify products and inventory into OpenInventory?\nThis will create items for unknown SKUs and set stock for mapped warehouses.')) return
+    setSaving(true)
+    try {
+      const res = await api.shopifyImport(false)
+      setNotice(`Imported: ${res.created?.length ?? 0} new items, ${res.updated?.length ?? 0} updated, ${res.stock_rows} stock rows written.${res.locations_mapped ? ` Locations mapped: ${res.locations_mapped}` : ''}`)
+      await refresh()
+    } catch (e) { setError(e.message) } finally { setSaving(false) }
+  }
+
   if (!data) return <p className="muted">Loading settings…</p>
 
   return (
@@ -172,10 +190,16 @@ export default function Settings() {
             </div>
           )}
           {activeGroup === 'Shopify' && (
-            <div className="btn-row" style={{ marginTop: 8 }}>
-              <button className="btn secondary" onClick={testShopify} disabled={saving}>Test Shopify connection</button>
-              <span className="muted" style={{ fontSize: 12 }}>Exchanges the client credentials for a token and lists locations.</span>
-            </div>
+            <>
+              <div className="btn-row" style={{ marginTop: 8 }}>
+                <button className="btn secondary" onClick={testShopify} disabled={saving}>Test Shopify connection</button>
+                <span className="muted" style={{ fontSize: 12 }}>Exchanges the client credentials for a token and lists locations.</span>
+              </div>
+              <div className="btn-row" style={{ marginTop: 0 }}>
+                <button className="btn secondary" onClick={previewImport} disabled={saving}>Preview import</button>
+                <button className="btn" onClick={importNow} disabled={saving}>Import from Shopify now</button>
+              </div>
+            </>
           )}
 
           <div className="btn-row" style={{ marginTop: 16, justifyContent: 'flex-end' }}>

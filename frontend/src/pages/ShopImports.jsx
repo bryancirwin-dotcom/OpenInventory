@@ -8,6 +8,8 @@ export default function ShopImports({ onNavigate }) {
   const [search, setSearch] = useState('')
   const [rows, setRows] = useState([])
   const [error, setError] = useState('')
+  const [importing, setImporting] = useState(false)
+  const [notice, setNotice] = useState('')
   const sort = useSortable('sku')
 
   async function refreshVendors() {
@@ -16,14 +18,24 @@ export default function ShopImports({ onNavigate }) {
       setVendors(v)
       const named = v.filter((x) => x.vendor)
       const total = v.reduce((a, x) => a + x.count, 0)
-      // auto-pick first populated group if "all" was selected and there's exactly one named vendor
       if (active === 'all' && named.length === 1) setActive(named[0].vendor)
       else if (v.length === 0) setActive('all')
-      // keep existing selection if still valid
       else if (active !== 'all' && !v.some((x) => x.vendor === active || (active === '__uncat__' && x.vendor === ''))) {
         setActive(v[0]?.vendor ?? 'all')
       }
     } catch (e) { setError(e.message) }
+  }
+
+  async function importNow() {
+    if (!confirm('Import finished goods from Shopify now?\nNew items will be created for unknown SKUs; mapped warehouses will receive the counts.')) return
+    setImporting(true)
+    setError('')
+    try {
+      const res = await api.shopifyImport(false)
+      setNotice(`Imported: ${res.created?.length ?? 0} new, ${res.updated?.length ?? 0} updated, ${res.stock_rows} stock rows.`)
+      await refreshVendors()
+      await refreshRows()
+    } catch (e) { setError(e.message) } finally { setImporting(false) }
   }
 
   async function refreshRows() {
@@ -65,7 +77,7 @@ export default function ShopImports({ onNavigate }) {
       {error && <div className="error">{error}</div>}
 
       {totalShopifyItems === 0 ? (
-        <EmptyState />
+        <EmptyState onNavigate={onNavigate} onImport={importNow} importing={importing} />
       ) : (
         <>
           <div className="cards">
@@ -128,7 +140,7 @@ export default function ShopImports({ onNavigate }) {
   )
 }
 
-function EmptyState() {
+function EmptyState({ onNavigate, onImport, importing }) {
   return (
     <div className="panel" style={{ textAlign: 'center', padding: 40 }}>
       <div style={{ fontSize: 48, lineHeight: 1 }}>🛒</div>
@@ -137,7 +149,10 @@ function EmptyState() {
         Once you connect Shopify and import finished-goods, they'll appear here — organized by the
         <strong> source vendor </strong>stored on each product in Shopify (e.g. Tembo Wholesale, PahaQue, VARGO, etc.).
       </p>
-      <p className="muted" style={{ fontSize: 13 }}>To set it up: <strong>Settings → Shopify</strong> → save your credentials → click <strong>Import from Shopify now</strong>.</p>
+      <div className="btn-row" style={{ justifyContent: 'center' }}>
+        <button className="btn" disabled={importing} onClick={onImport}>{importing ? 'Importing…' : '→ Import from Shopify now'}</button>
+        <button className="btn secondary" onClick={() => onNavigate?.('shopify')}>Go to Shopify page</button>
+      </div>
     </div>
   )
 }
