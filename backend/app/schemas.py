@@ -104,12 +104,19 @@ class CustomerOut(CustomerIn):
     id: int
 
 
+class VendorPriceBreakIn(BaseModel):
+    min_qty: float
+    unit_cost: float
+
+
 class VendorPartIn(BaseModel):
     item_id: int
     vendor_part_number: str = ""
     unit_cost: float = 0.0
     lead_time_days: int = 0
     is_preferred: bool = False
+    pack_quantity: float = 1.0
+    price_breaks: List[VendorPriceBreakIn] = []
 
 
 class VendorPartOut(VendorPartIn):
@@ -118,6 +125,7 @@ class VendorPartOut(VendorPartIn):
     sku: Optional[str] = None
     name: Optional[str] = None
     unit: str = "ea"
+    price_breaks: List[VendorPriceBreakIn] = []
 
 
 class POLineIn(BaseModel):

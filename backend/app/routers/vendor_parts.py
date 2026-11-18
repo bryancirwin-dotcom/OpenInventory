@@ -15,6 +15,9 @@ def part_out(db: Session, vp: models.VendorPart) -> schemas.VendorPartOut:
         sku=vp.item.sku if vp.item else None,
         name=vp.item.name if vp.item else None,
         unit=vp.item.unit if vp.item else "ea",
+        pack_quantity=vp.pack_quantity or 1.0,
+        price_breaks=[schemas.VendorPriceBreakIn(min_qty=b.min_qty, unit_cost=b.unit_cost)
+                      for b in (vp.price_breaks or [])],
     )
 
 
@@ -44,8 +47,13 @@ def add_vendor_part(vendor_id: int, payload: schemas.VendorPartIn, db: Session =
             models.VendorPart.vendor_id == vendor_id,
             models.VendorPart.item_id == payload.item_id).first():
         raise HTTPException(400, "That item is already in this vendor's catalog — edit it instead")
-    vp = models.VendorPart(vendor_id=vendor_id, **payload.model_dump())
+    vp = models.VendorPart(vendor_id=vendor_id, **payload.model_dump(exclude={"price_breaks"}))
     db.add(vp)
+    db.flush()  # need vp.id for price breaks
+    for b in payload.price_breaks:
+        if b.min_qty <= 0:
+            raise HTTPException(400, "Price break quantity must be positive")
+        db.add(models.VendorPriceBreak(vendor_part_id=vp.id, min_qty=b.min_qty, unit_cost=b.unit_cost))
     if payload.is_preferred:
         db.query(models.VendorPart).filter(
             models.VendorPart.item_id == payload.item_id,
@@ -69,8 +77,15 @@ def update_vendor_part(vendor_id: int, part_id: int, payload: schemas.VendorPart
         models.VendorPart.id != part_id).first()
     if dup:
         raise HTTPException(400, "That item is already in this vendor's catalog")
-    for k, v in payload.model_dump().items():
+    for k, v in payload.model_dump(exclude={"price_breaks"}).items():
         setattr(vp, k, v)
+    # replace the price-break set entirely — simpler semantics for the UI
+    db.query(models.VendorPriceBreak).filter(
+        models.VendorPriceBreak.vendor_part_id == vp.id).delete()
+    for b in payload.price_breaks:
+        if b.min_qty <= 0:
+            raise HTTPException(400, "Price break quantity must be positive")
+        db.add(models.VendorPriceBreak(vendor_part_id=vp.id, min_qty=b.min_qty, unit_cost=b.unit_cost))
     if payload.is_preferred:
         db.query(models.VendorPart).filter(
             models.VendorPart.item_id == payload.item_id,

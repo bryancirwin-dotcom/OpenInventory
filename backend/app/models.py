@@ -84,10 +84,23 @@ class VendorPart(Base):
     unit_cost = Column(Float, default=0.0)
     lead_time_days = Column(Integer, default=0)
     is_preferred = Column(Boolean, default=False)
+    pack_quantity = Column(Float, default=1.0)
     __table_args__ = (UniqueConstraint("vendor_id", "item_id", name="uq_vendor_item"),)
 
     vendor = relationship("Vendor")
     item = relationship("Item")
+    price_breaks = relationship("VendorPriceBreak", back_populates="vendor_part",
+                                cascade="all, delete-orphan", order_by="VendorPriceBreak.min_qty")
+
+
+class VendorPriceBreak(Base):
+    __tablename__ = "vendor_price_breaks"
+    id = Column(Integer, primary_key=True)
+    vendor_part_id = Column(Integer, ForeignKey("vendor_parts.id", ondelete="CASCADE"), nullable=False)
+    min_qty = Column(Float, nullable=False)
+    unit_cost = Column(Float, nullable=False)
+
+    vendor_part = relationship("VendorPart", back_populates="price_breaks")
 
 
 class Customer(Base):

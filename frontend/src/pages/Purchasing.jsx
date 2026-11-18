@@ -5,7 +5,7 @@ import { useSortable, SortTh } from '../components/sortable.jsx'
 
 const money = (n) => `$${Number(n || 0).toFixed(2)}`
 const TERM_PRESETS = ['Net 30', 'Net 45', 'Net 60', 'Net 90', 'Due on receipt']
-const emptyCatalogForm = { item_id: '', vendor_part_number: '', unit_cost: 0, lead_time_days: 0, is_preferred: false }
+const emptyCatalogForm = { item_id: '', vendor_part_number: '', unit_cost: 0, lead_time_days: 0, is_preferred: false, pack_quantity: 1, price_breaks: [] }
 const termOptions = (current) => TERM_PRESETS.includes(current) ? TERM_PRESETS : [...TERM_PRESETS, current]
 
 export default function Purchasing({ onNavigate }) {
@@ -81,6 +81,10 @@ export default function Purchasing({ onNavigate }) {
         unit_cost: Number(catalogForm.unit_cost) || 0,
         lead_time_days: Number(catalogForm.lead_time_days) || 0,
         is_preferred: !!catalogForm.is_preferred,
+        pack_quantity: Number(catalogForm.pack_quantity) || 1,
+        price_breaks: (catalogForm.price_breaks ?? [])
+          .map((b) => ({ min_qty: Number(b.min_qty), unit_cost: Number(b.unit_cost) }))
+          .filter((b) => Number.isFinite(b.min_qty) && b.min_qty > 0),
       }
       if (catalogForm.id) await api.updateVendorPart(catalogVendor.id, catalogForm.id, payload)
       else await api.addVendorPart(catalogVendor.id, payload)
@@ -533,11 +537,24 @@ export default function Purchasing({ onNavigate }) {
               </div>
               <div><label>Vendor part #</label><input value={catalogForm?.vendor_part_number ?? ''} onChange={(e) => setCatalogForm({ ...(catalogForm ?? emptyCatalogForm), vendor_part_number: e.target.value })} /></div>
               <div><label>Unit cost ($)</label><input type="number" step="0.01" min="0" value={catalogForm?.unit_cost ?? 0} onChange={(e) => setCatalogForm({ ...(catalogForm ?? emptyCatalogForm), unit_cost: e.target.value })} /></div>
+              <div><label>Pack quantity</label><input type="number" step="any" min="0.01" value={catalogForm?.pack_quantity ?? 1} onChange={(e) => setCatalogForm({ ...(catalogForm ?? emptyCatalogForm), pack_quantity: e.target.value })} /></div>
               <div><label>Lead time (days)</label><input type="number" min="0" step="1" value={catalogForm?.lead_time_days ?? 0} onChange={(e) => setCatalogForm({ ...(catalogForm ?? emptyCatalogForm), lead_time_days: e.target.value })} /></div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingTop: 18 }}>
                 <input type="checkbox" id="pref" checked={!!catalogForm?.is_preferred} onChange={(e) => setCatalogForm({ ...(catalogForm ?? emptyCatalogForm), is_preferred: e.target.checked })} />
                 <label htmlFor="pref" style={{ margin: 0 }}>Preferred vendor for this item</label>
               </div>
+            </div>
+
+            <div className="form-row">
+              <label>Price breaks (optional)</label>
+              {(catalogForm?.price_breaks ?? []).map((b, i) => (
+                <div key={i} className="form-grid" style={{ marginBottom: 6, alignItems: 'end' }}>
+                  <div><label>Min qty</label><input type="number" step="any" min="0" value={b.min_qty} onChange={(e) => { const pb = [...(catalogForm?.price_breaks ?? [])]; pb[i] = { ...pb[i], min_qty: e.target.value }; setCatalogForm({ ...(catalogForm ?? emptyCatalogForm), price_breaks: pb }) }} /></div>
+                  <div><label>Unit cost at that break</label><input type="number" step="0.01" min="0" value={b.unit_cost} onChange={(e) => { const pb = [...(catalogForm?.price_breaks ?? [])]; pb[i] = { ...pb[i], unit_cost: e.target.value }; setCatalogForm({ ...(catalogForm ?? emptyCatalogForm), price_breaks: pb }) }} /></div>
+                  <div><button className="btn small danger" onClick={() => setCatalogForm({ ...(catalogForm ?? emptyCatalogForm), price_breaks: (catalogForm?.price_breaks ?? []).filter((_, j) => j !== i) })}>✕</button></div>
+                </div>
+              ))}
+              <button className="btn small secondary" onClick={() => setCatalogForm({ ...(catalogForm ?? emptyCatalogForm), price_breaks: [...(catalogForm?.price_breaks ?? []), { min_qty: 100, unit_cost: 0 }] })}>+ Add price break</button>
             </div>
             <div className="btn-row">
               <button className="btn" disabled={!catalogForm?.item_id || catalogBusy} onClick={saveCatalogEntry}>
@@ -549,13 +566,15 @@ export default function Purchasing({ onNavigate }) {
 
           <div className="panel" style={{ padding: 0, overflow: 'auto' }}>
             <table>
-              <thead><tr><th>SKU</th><th>Part #</th><th className="num">Cost</th><th className="num">Lead (days)</th><th>Preferred</th><th></th></tr></thead>
+              <thead><tr><th>SKU</th><th>Part #</th><th className="num">Cost</th><th className="num">Pack qty</th><th className="num">Price breaks</th><th className="num">Lead (days)</th><th>Preferred</th><th></th></tr></thead>
               <tbody>
                 {catalogParts.map((p) => (
                   <tr key={p.id}>
                     <td><button className="linklike" onClick={() => onNavigate?.('partDetail', p.item_id)}>{p.sku}</button></td>
                     <td>{p.vendor_part_number || <span className="muted">—</span>}</td>
                     <td className="num">${Number(p.unit_cost).toFixed(2)}</td>
+                    <td className="num">{p.pack_quantity && p.pack_quantity !== 1 ? p.pack_quantity : '—'}</td>
+                    <td className="num">{(p.price_breaks ?? []).length ? (p.price_breaks).map((b) => `≥${b.min_qty} → $${Number(b.unit_cost).toFixed(2)}`).join(', ') : <span className="muted">—</span>}</td>
                     <td className="num">{p.lead_time_days}</td>
                     <td>{p.is_preferred ? <span className="badge green">preferred</span> : ''}</td>
                     <td className="btn-row" style={{ flexWrap: 'nowrap' }}>
@@ -564,7 +583,7 @@ export default function Purchasing({ onNavigate }) {
                     </td>
                   </tr>
                 ))}
-                {catalogParts.length === 0 && <tr><td colSpan={6} className="muted" style={{ padding: 20, textAlign: 'center' }}>No parts in this vendor's catalog yet.</td></tr>}
+                {catalogParts.length === 0 && <tr><td colSpan={8} className="muted" style={{ padding: 20, textAlign: 'center' }}>No parts in this vendor's catalog yet.</td></tr>}
               </tbody>
             </table>
           </div>

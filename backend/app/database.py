@@ -14,6 +14,9 @@ Base = declarative_base()
 
 def migrate():
     """Tiny idempotent migrations for existing SQLite files (no-op when up to date)."""
+    # ensure any new tables exist first (create_all is idempotent)
+    from . import models  # noqa: F401 - registers models in Base.metadata
+    Base.metadata.create_all(bind=engine)
     with engine.connect() as conn:
         rows = conn.exec_driver_sql("PRAGMA table_info(purchase_orders)").fetchall()
         cols = {r[1] for r in rows}
@@ -24,6 +27,11 @@ def migrate():
         ):
             if col not in cols:
                 conn.exec_driver_sql(ddl)
+
+        rows = conn.exec_driver_sql("PRAGMA table_info(vendor_parts)").fetchall()
+        vp_cols = {r[1] for r in rows}
+        if "pack_quantity" not in vp_cols:
+            conn.exec_driver_sql("ALTER TABLE vendor_parts ADD COLUMN pack_quantity FLOAT DEFAULT 1.0")
 
         rows = conn.exec_driver_sql("PRAGMA table_info(bom_lines)").fetchall()
         bom_cols = {r[1] for r in rows}
