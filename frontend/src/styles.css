@@ -221,6 +221,45 @@ label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 3px
 .rev-time { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 150px; }
 .rev-summary { color: var(--text); }
 
+/* ---------- Settings page ---------- */
+.settings-layout { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+.settings-nav { display: flex; flex-direction: column; gap: 4px; min-width: 140px; }
+.settings-nav button {
+  text-align: left; padding: 9px 12px; border-radius: 6px; border: 1px solid var(--border);
+  background: #fff; cursor: pointer; font-size: 13px; color: var(--text);
+}
+.settings-nav button:hover { border-color: var(--accent); }
+.settings-nav button.active { background: var(--navy); color: #fff; border-color: var(--navy); }
+.settings-body { flex: 1; background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 16px; min-width: 320px; }
+.setting-row {
+  display: flex; gap: 16px; align-items: center; justify-content: space-between;
+  padding: 10px 0; border-bottom: 1px solid var(--border);
+}
+.setting-row.stacked { flex-direction: column; align-items: stretch; }
+.setting-row:last-child { border-bottom: none; }
+.setting-label { font-size: 13px; font-weight: 600; }
+.setting-help { font-size: 11px; color: var(--muted); margin-top: 2px; max-width: 460px; }
+.setting-help.ok { color: var(--green); }
+.setting-input { min-width: 260px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 5px; font: inherit; }
+.setting-input.small { min-width: 80px; width: 80px; }
+@media (max-width: 700px) {
+  .setting-row { flex-direction: column; align-items: stretch; }
+  .setting-input { min-width: unset; width: 100%; }
+}
+
+/* Toggle switch */
+.toggle { position: relative; display: inline-block; width: 46px; height: 26px; flex-shrink: 0; }
+.toggle input { opacity: 0; width: 0; height: 0; }
+.toggle .slider {
+  position: absolute; cursor: pointer; inset: 0; background: #d0d5dd; border-radius: 13px; transition: 0.2s;
+}
+.toggle .slider::before {
+  content: ""; position: absolute; height: 18px; width: 18px; border-radius: 50%;
+  left: 4px; top: 4px; background: #fff; transition: 0.2s; box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+}
+.toggle input:checked + .slider { background: var(--accent); }
+.toggle input:checked + .slider::before { transform: translateX(20px); }
+
 /* ---------- BOM editor ---------- */
 .bom-line-row {
   display: grid; grid-template-columns: 2.1fr 0.7fr 0.7fr 0.8fr auto;

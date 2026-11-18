@@ -263,3 +263,11 @@ class ShopifyLocation(Base):
     shopify_location_name = Column(String, default="")
     warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=True)
     last_synced_at = Column(DateTime, nullable=True)
+
+
+class AppSetting(Base):
+    __tablename__ = "app_settings"
+    id = Column(Integer, primary_key=True)
+    key = Column(String, unique=True, nullable=False, index=True)
+    value = Column(Text, default="")  # strings only; parse at use site
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

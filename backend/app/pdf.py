@@ -18,12 +18,35 @@ GREY = colors.HexColor("#6B7280")
 ASSETS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "assets")
 LOGO = os.path.join(ASSETS, "logo.png")
 
-COMPANY = {
+DEFAULT_COMPANY = {
     "name": "Muddy River Outdoors",
     "address_lines": ["201 North Pleasant Street", "Edinburgh, IN 46124"],
     "email": "ap@muddy-river.com",
     "contact": "ap@muddy-river.com",
 }
+
+
+def _company() -> dict:
+    try:
+        from .settings_store import get as settings_get
+        from .database import SessionLocal
+        with SessionLocal() as db:
+            name = settings_get(db, "company_name", DEFAULT_COMPANY["name"])
+            addr = settings_get(db, "company_address", "").replace("\r\n", "\n")
+            addr_lines = [l for l in addr.split("\n") if l.strip()] if addr else list(DEFAULT_COMPANY["address_lines"])
+            email = settings_get(db, "company_email", "") or DEFAULT_COMPANY["email"]
+            phone = settings_get(db, "company_phone", "")
+            contact = settings_get(db, "company_contact", "")
+            email_line = f"{phone} · {email}" if phone else email
+            return {
+                "name": name or DEFAULT_COMPANY["name"],
+                "address_lines": addr_lines or DEFAULT_COMPANY["address_lines"],
+                "email": email,
+                "contact": contact or email_line,
+            }
+    except Exception:
+        # settings unavailable — fall back to defaults so PDFs still render
+        return DEFAULT_COMPANY
 
 
 def _styles():
@@ -45,6 +68,7 @@ def _esc(s):
 def generate_po_pdf(po, lines, vendor_name, vendor_contact=None, vendor_email=None,
                     vendor_address=None, vendor_phone=None) -> bytes:
     base, h_title, h_meta, h_label, h_body, f_note, h_th = _styles()
+    comp = _company()
     buf = BytesIO()
     doc = SimpleDocTemplate(
         buf, pagesize=letter,
@@ -65,14 +89,14 @@ def generate_po_pdf(po, lines, vendor_name, vendor_contact=None, vendor_email=No
             img.drawHeight = 1.9 * inch * ratio
             header_cells.append(img)
         except Exception:
-            header_cells.append(Paragraph(_esc(COMPANY["name"]), h_title))
+            header_cells.append(Paragraph(_esc(comp["name"]), h_title))
     else:
-        header_cells.append(Paragraph(_esc(COMPANY["name"]), h_title))
+        header_cells.append(Paragraph(_esc(comp["name"]), h_title))
 
     company_block = [
-        Paragraph(_esc(COMPANY["name"].upper()), h_label),
-        Paragraph("<br/>".join(_esc(l) for l in COMPANY["address_lines"]), base),
-        Paragraph(f"Contact: {_esc(COMPANY['contact'])}", base),
+        Paragraph(_esc(comp["name"].upper()), h_label),
+        Paragraph("<br/>".join(_esc(l) for l in comp["address_lines"]), base),
+        Paragraph(f"Contact: {_esc(comp['contact'])}", base),
     ]
     header_cells.append(company_block)
     flow.append(Table([header_cells], colWidths=[3.4 * inch, 3.3 * inch],
@@ -132,10 +156,10 @@ def generate_po_pdf(po, lines, vendor_name, vendor_contact=None, vendor_email=No
         vendor_lines.append(Paragraph(_esc(vendor_email), base))
 
     company_lines = [Paragraph("SHIP TO / BILL TO", h_label),
-                     Paragraph(f"<b>{_esc(COMPANY['name'])}</b>", base)]
-    for l in COMPANY["address_lines"]:
+                     Paragraph(f"<b>{_esc(comp['name'])}</b>", base)]
+    for l in comp["address_lines"]:
         company_lines.append(Paragraph(_esc(l), base))
-    company_lines.append(Paragraph(f"Contact: {_esc(COMPANY['contact'])}", base))
+    company_lines.append(Paragraph(f"Contact: {_esc(comp['contact'])}", base))
 
     flow.append(Table(
         [[vendor_lines, company_lines]],
@@ -212,7 +236,7 @@ def generate_po_pdf(po, lines, vendor_name, vendor_contact=None, vendor_email=No
 
     flow.append(HRFlowable(width="100%", thickness=0.75, color=colors.HexColor("#E5E7EB"), spaceBefore=2, spaceAfter=6))
     flow.append(Paragraph(
-        f"Muddy River Outdoors &nbsp;·&nbsp; Edinburgh, IN &nbsp;·&nbsp; {_esc(COMPANY['email'])} &nbsp;·&nbsp; "
+        f"{comp['name']} &nbsp;·&nbsp; {_esc(comp['email'])} &nbsp;·&nbsp; "
         f"Generated {datetime.utcnow().strftime('%Y-%m-%d')}",
         f_note))
 

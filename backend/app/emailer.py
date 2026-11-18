@@ -1,48 +1,86 @@
-"""Send purchase orders via SMTP (Microsoft 365 by default)."""
+"""Send purchase orders via SMTP. Configuration is read from the database
+(app_settings) with environment-variable fallback — both paths are fine."""
 import os
 import smtplib
+import ssl
 from email.message import EmailMessage
 
-SMTP_HOST = os.environ.get("SMTP_HOST", "smtp.office365.com")
-SMTP_PORT = int(os.environ.get("SMTP_PORT", "587"))
-SMTP_USER = os.environ.get("SMTP_USER", "ap@muddy-river.com")
-SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
-SMTP_FROM = os.environ.get("SMTP_FROM", SMTP_USER)
-SMTP_FROM_NAME = os.environ.get("SMTP_FROM_NAME", "Muddy River Outdoors")
+from .settings_store import get as settings_get, get_bool as settings_get_bool, get_int as settings_get_int
+from .database import SessionLocal
 
 
 class SMTPNotConfigured(RuntimeError):
     pass
 
 
-def _send(msg: EmailMessage):
-    if not SMTP_PASSWORD:
-        raise SMTPNotConfigured(
-            "SMTP password not set — define SMTP_PASSWORD (and optionally SMTP_HOST/PORT/USER) "
-            "in the environment of the app.")
-    with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=30) as smtp:
-        smtp.ehlo()
-        smtp.starttls()
-        smtp.ehlo()
-        smtp.login(SMTP_USER, SMTP_PASSWORD)
-        smtp.send_message(msg)
+def _cfg(key: str, env_default: str | None = None, db_default: str = "") -> str:
+    try:
+        with SessionLocal() as db:
+            v = settings_get(db, key, db_default)
+            if v:
+                return v
+    except Exception:
+        pass
+    return os.environ.get(key.upper(), env_default or db_default or "")
+
+
+def _cfg_int(key: str, default: int) -> int:
+    try:
+        with SessionLocal() as db:
+            return settings_get_int(db, key, default)
+    except Exception:
+        try:
+            return int(os.environ.get(key.upper(), str(default)))
+        except ValueError:
+            return default
+
+
+def _cfg_bool(key: str, default: bool) -> bool:
+    try:
+        with SessionLocal() as db:
+            return settings_get_bool(db, key, default)
+    except Exception:
+        return os.environ.get(key.upper(), "true" if default else "false").strip().lower() in ("1", "true", "yes", "on")
 
 
 def send_po_email(to_address: str, po_number: str, pdf_bytes: bytes):
+    host = _cfg("smtp_host", "smtp.office365.com")
+    port = _cfg_int("smtp_port", 587)
+    user = _cfg("smtp_user")
+    pwd = _cfg("smtp_password")
+    from_addr = _cfg("smtp_from", "") or user
+    from_name = _cfg("smtp_from_name", "Muddy River Outdoors")
+    use_tls = _cfg_bool("smtp_use_tls", True)
+    company = _cfg("company_name", "Muddy River Outdoors")
+    contact_email = _cfg("company_email", "ap@muddy-river.com")
+
+    if not pwd:
+        raise SMTPNotConfigured(
+            "SMTP password not set — open Settings → Email and save your SMTP credentials.")
+
     msg = EmailMessage()
-    msg["From"] = f"{SMTP_FROM_NAME} <{SMTP_FROM}>"
+    msg["From"] = f"{from_name} <{from_addr}>"
     msg["To"] = to_address
-    msg["Subject"] = f"Purchase Order {po_number} — Muddy River Outdoors"
+    msg["Subject"] = f"Purchase Order {po_number} — {company}"
     text = (
         f"Good day,\n\n"
-        f"Please find attached purchase order {po_number} from Muddy River Outdoors.\n\n"
+        f"Please find attached purchase order {po_number} from {company}.\n\n"
         f"Please confirm receipt and your quoted lead time. Reference {po_number} on all "
         f"invoices and packing lists.\n\n"
         f"Thank you,\n"
-        f"Muddy River Outdoors\n"
-        f"ap@muddy-river.com\n"
+        f"{company}\n"
+        f"{contact_email}\n"
     )
     msg.set_content(text)
     msg.add_attachment(pdf_bytes, maintype="application", subtype="pdf",
                        filename=f"{po_number}.pdf")
-    _send(msg)
+
+    with smtplib.SMTP(host, port, timeout=30) as smtp:
+        if use_tls:
+            smtp.ehlo()
+            context = ssl.create_default_context()
+            smtp.starttls(context=context)
+            smtp.ehlo()
+        if user and pwd:
+            smtp.login(user, pwd)
+        smtp.send_message(msg)
