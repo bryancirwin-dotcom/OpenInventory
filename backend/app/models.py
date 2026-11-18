@@ -136,6 +136,18 @@ class SalesOrder(Base):
 
     customer = relationship("Customer")
     lines = relationship("SalesOrderLine", back_populates="so", cascade="all, delete-orphan")
+    revisions = relationship("SalesOrderRevision", back_populates="so",
+                             cascade="all, delete-orphan", order_by="SalesOrderRevision.changed_at.desc()")
+
+
+class SalesOrderRevision(Base):
+    __tablename__ = "sales_order_revisions"
+    id = Column(Integer, primary_key=True, index=True)
+    so_id = Column(Integer, ForeignKey("sales_orders.id", ondelete="CASCADE"), nullable=False, index=True)
+    changed_at = Column(DateTime, default=datetime.utcnow)
+    summary = Column(Text, default="")
+
+    so = relationship("SalesOrder", back_populates="revisions")
 
 
 class SalesOrderLine(Base):

@@ -74,6 +74,7 @@ export const api = {
 
   listSOs: () => request('/sales-orders'),
   getSO: (id) => request(`/sales-orders/${id}`),
+  updateSO: (id, body) => request(`/sales-orders/${id}`, { method: 'PUT', body }),
   createSO: (so) => request('/sales-orders', { method: 'POST', body: so }),
   shipSO: (id, warehouseId) => request(`/sales-orders/${id}/ship`, { method: 'POST', body: { warehouse_id: warehouseId } }),
   cancelSO: (id) => request(`/sales-orders/${id}/cancel`, { method: 'POST' }),

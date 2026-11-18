@@ -8,6 +8,9 @@ const money = (n) => `$${Number(n || 0).toFixed(2)}`
 export default function Sales({ onNavigate }) {
   const [tab, setTab] = useState('sos')
   const [viewingSO, setViewingSO] = useState(null)
+  const [soEdit, setSoEdit] = useState(null)
+  const [soLinesEdit, setSoLinesEdit] = useState([])
+  const [soMode, setSoMode] = useState('view')
   const [soFilter, setSoFilter] = useState('open')
   const soSort = useSortable('so_number')
   const customerSort = useSortable('name')
@@ -24,6 +27,70 @@ export default function Sales({ onNavigate }) {
   const [shippingWh, setShippingWh] = useState('')
   const [newCustomer, setNewCustomer] = useState(null)
   const [formError, setFormError] = useState('')
+
+  async function openSO(soId) {
+    setFormError('')
+    try {
+      const s = await api.getSO(soId)
+      setViewingSO(s)
+      setSoMode('view')
+      setSoEdit({ customer_id: s.customer_id, note: s.note })
+      setSoLinesEdit(s.lines.map((l) => ({
+        key: `l${l.id}`, item_id: l.item_id, qty_ordered: l.qty_ordered, unit_price: l.unit_price,
+        qty_shipped: l.qty_shipped, sku: l.sku, item_name: l.item_name,
+      })))
+    } catch (e) { setError(e.message) }
+  }
+
+  async function saveSOEdit() {
+    setFormError('')
+    for (const l of soLinesEdit) {
+      if (!(Number(l.qty_ordered) > 0)) { setFormError('Every line needs a qty greater than zero'); return }
+      if (Number(l.qty_ordered) < Number(l.qty_shipped || 0)) { setFormError(`${l.sku} cannot go below its shipped qty (${l.qty_shipped})`); return }
+    }
+    try {
+      const updated = await api.updateSO(viewingSO.id, {
+        customer_id: soEdit?.customer_id ? Number(soEdit.customer_id) : undefined,
+        note: soEdit?.note,
+        lines: soLinesEdit.map((l) => ({ item_id: Number(l.item_id), qty_ordered: Number(l.qty_ordered), unit_price: Number(l.unit_price) })),
+      })
+      setViewingSO(updated)
+      setSoMode('view')
+      setSoEdit({ customer_id: updated.customer_id, note: updated.note })
+      setSoLinesEdit(updated.lines.map((l) => ({
+        key: `l${l.id}`, item_id: l.item_id, qty_ordered: l.qty_ordered, unit_price: l.unit_price,
+        qty_shipped: l.qty_shipped, sku: l.sku, item_name: l.item_name,
+      })))
+      setNotice('Sales order saved. Edit logged with a timestamp.')
+      refresh()
+    } catch (e) { setFormError(e.message) }
+  }
+
+  async function discardSOEdit() {
+    if (viewingSO) await openSO(viewingSO.id)
+  }
+
+  function setSoLine(key, patch) {
+    setSoLinesEdit((rows) => rows.map((l) => (l.key === key ? { ...l, ...patch } : l)))
+  }
+
+  function addSoLine() {
+    const it = items.find((i) => i.is_active) ?? items[0]
+    setSoLinesEdit((rows) => [...rows, {
+      key: `new${Date.now()}`, item_id: it?.id ?? '', qty_ordered: 1,
+      unit_price: it?.unit_price ?? 0, qty_shipped: 0, sku: it?.sku ?? '', item_name: it?.name ?? '',
+    }])
+  }
+
+  function removeSoLine(key) {
+    setSoLinesEdit((rows) => rows.filter((l) => l.key !== key))
+  }
+
+  async function shipSOOpen(so) {
+    setFormError('')
+    setShipping(so)
+    setShippingWh(warehouses[0]?.id ?? '')
+  }
 
   async function refresh() {
     try {
@@ -126,7 +193,7 @@ export default function Sales({ onNavigate }) {
               <tbody>
                 {soSort.sort(filteredSOs).map((so) => (
                   <tr key={so.id}>
-                    <td><button className="linklike" onClick={() => api.getSO(so.id).then(setViewingSO).catch((e) => setError(e.message))}>{so.so_number}</button></td>
+                    <td><button className="linklike" onClick={() => openSO(so.id)}>{so.so_number}</button></td>
                     <td>{so.customer_name}</td>
                     <td>{new Date(so.created_at).toLocaleDateString()}</td>
                     <td><span className={`badge ${statusBadge(so.status)}`}>{so.status}</span></td>
@@ -134,7 +201,7 @@ export default function Sales({ onNavigate }) {
                     <td className="num">{money(so.total)}</td>
                     <td className="btn-row" style={{ flexWrap: 'nowrap' }}>
                       {so.status === 'confirmed' && <>
-                        <button className="btn small" onClick={() => { setFormError(''); setShipping(so); setShippingWh(warehouses[0]?.id ?? '') }}>Ship</button>
+                        <button className="btn small" onClick={() => shipSOOpen(so)}>Ship</button>
                         <button className="btn small danger" onClick={() => api.cancelSO(so.id).then(refresh).catch((e) => setError(e.message))}>Cancel</button>
                       </>}
                     </td>
@@ -195,12 +262,76 @@ export default function Sales({ onNavigate }) {
 
       {viewingSO && (
         <Modal title={`${viewingSO.so_number} — ${viewingSO.customer_name}`} onClose={() => setViewingSO(null)}
-          footer={<button className="btn secondary" onClick={() => setViewingSO(null)}>Close</button>}>
+          size={soMode === 'edit' ? 'wide' : 'default'}
+          footer={soMode === 'edit' ? <>
+            <button className="btn secondary" onClick={discardSOEdit}>Discard changes</button>
+            <button className="btn" onClick={saveSOEdit}>Save SO</button>
+          </> : <>
+            <button className="btn secondary" onClick={() => setSoMode('edit')}>Edit SO</button>
+            <button className="btn" onClick={() => setViewingSO(null)}>Close</button>
+          </>}>
+          {soMode === 'edit' ? (
+          <>
+          {formError && <div className="error">{formError}</div>}
+          {viewingSO.lines?.some((l) => l.qty_shipped > 0) && (
+            <div className="amber-notice">This SO has shipped quantities — shipped lines can't be removed or reduced below shipped qty.</div>
+          )}
+          <div className="detail-grid">
+            <div style={{ gridColumn: '1 / -1' }}><label>Customer *</label>
+              <select style={{ width: '100%' }} value={soEdit?.customer_id ?? ''} onChange={(e) => setSoEdit({ ...soEdit, customer_id: e.target.value })}>
+                {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </div>
+            <div style={{ gridColumn: '1 / -1' }}><label>Note</label>
+              <input style={{ width: '100%' }} value={soEdit?.note ?? ''} onChange={(e) => setSoEdit({ ...soEdit, note: e.target.value })} placeholder="Delivery instructions, references…" />
+            </div>
+          </div>
+
+          <label>Lines</label>
+          <div style={{ overflow: 'auto' }}>
+            <table>
+              <thead><tr><th>Part</th><th className="num">Qty</th><th className="num">Shipped</th><th className="num">Unit price</th><th className="num">Amount</th><th></th></tr></thead>
+              <tbody>
+                {soLinesEdit.map((l) => (
+                  <tr key={l.key}>
+                    <td>
+                      <select
+                        value={l.item_id}
+                        disabled={Number(l.qty_shipped) > 0}
+                        onChange={(e) => {
+                          const it = items.find((i) => i.id === Number(e.target.value))
+                          setSoLine(l.key, { item_id: e.target.value, sku: it?.sku ?? '', item_name: it?.name ?? '', unit_price: l.unit_price || it?.unit_price || 0 })
+                        }}>
+                        {items.map((i) => <option key={i.id} value={i.id}>{i.sku} — {i.name}</option>)}
+                      </select>
+                    </td>
+                    <td className="num"><input type="number" min="0" step="any" style={{ width: 70 }} value={l.qty_ordered}
+                      onChange={(e) => setSoLine(l.key, { qty_ordered: e.target.value })} /></td>
+                    <td className="num">{l.qty_shipped ?? 0}</td>
+                    <td className="num"><input type="number" min="0" step="0.01" style={{ width: 90 }} value={l.unit_price}
+                      onChange={(e) => setSoLine(l.key, { unit_price: e.target.value })} /></td>
+                    <td className="num">{money(Number(l.qty_ordered || 0) * Number(l.unit_price || 0))}</td>
+                    <td><button className="btn small danger" disabled={Number(l.qty_shipped) > 0} title={Number(l.qty_shipped) > 0 ? 'Line has shipped qty' : 'Remove line'} onClick={() => removeSoLine(l.key)}>✕</button></td>
+                  </tr>
+                ))}
+                {soLinesEdit.length === 0 && <tr><td colSpan={6} className="muted" style={{ padding: 12, textAlign: 'center' }}>No lines — add one below.</td></tr>}
+              </tbody>
+              <tfoot>
+                <tr><td colSpan={4} style={{ textAlign: 'right', fontWeight: 700 }}>Total</td>
+                  <td className="num" style={{ fontWeight: 700 }}>{money(soLinesEdit.reduce((a, l) => a + Number(l.qty_ordered || 0) * Number(l.unit_price || 0), 0))}</td><td /></tr>
+              </tfoot>
+            </table>
+          </div>
+          <button className="btn small secondary mt" onClick={addSoLine}>+ Add line</button>
+          </>
+        ) : (
+          <>
+          {formError && <div className="error">{formError}</div>}
           <div className="detail-grid">
             <div><label>Status</label><span className={`badge ${statusBadge(viewingSO.status)}`}>{viewingSO.status}</span></div>
             <div><label>Created</label>{new Date(viewingSO.created_at).toLocaleString()}</div>
+            <div style={{ gridColumn: '1 / -1' }}><label>Note</label>{viewingSO.note || '—'}</div>
           </div>
-          {viewingSO.note && <p className="muted">{viewingSO.note}</p>}
           <table className="mt">
             <thead><tr>
               <SortTh label="SKU" col="sku" sort={soLineSort} />
@@ -226,7 +357,25 @@ export default function Sales({ onNavigate }) {
               <tr><td colSpan={5} style={{ textAlign: 'right', fontWeight: 700 }}>Total</td><td className="num" style={{ fontWeight: 700 }}>{money(viewingSO.total)}</td></tr>
             </tfoot>
           </table>
+          <div className="panel revisions mt">
+            <h2>Edit history</h2>
+            {viewingSO.revisions?.length ? (
+              <ul className="revisions-list">
+                {viewingSO.revisions.map((r) => (
+                  <li key={r.id}>
+                    <span className="rev-time">{new Date(r.changed_at).toLocaleString()}</span>
+                    <span className="rev-summary">{r.summary}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">No changes yet — this matches the original version.</p>
+            )}
+          </div>
+          </>
+        )}
         </Modal>
+      )}
       )}
 
       {shipping && (

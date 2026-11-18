@@ -167,6 +167,12 @@ class POOut(BaseModel):
     revisions: List[PORevisionOut] = []
 
 
+class SOUpdateIn(BaseModel):
+    note: Optional[str] = None
+    customer_id: Optional[int] = None
+    lines: Optional[List[SOLineIn]] = None
+
+
 class SOLineIn(BaseModel):
     item_id: int
     qty_ordered: float
@@ -195,6 +201,13 @@ class SOLineOut(BaseModel):
     unit_price: float
 
 
+class SORevisionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    changed_at: datetime
+    summary: str
+
+
 class SOOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
@@ -206,6 +219,7 @@ class SOOut(BaseModel):
     created_at: datetime
     lines: List[SOLineOut] = []
     total: float = 0.0
+    revisions: List[SORevisionOut] = []
 
 
 class BOMLineIn(BaseModel):
