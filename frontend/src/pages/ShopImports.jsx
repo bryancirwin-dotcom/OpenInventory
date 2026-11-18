@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../api.js'
 import { useSortable, SortTh } from '../components/sortable.jsx'
+import { vendorColor } from '../components/vendorColor.js'
 
 export default function ShopImports({ onNavigate }) {
   const [vendors, setVendors] = useState(null)
@@ -88,26 +89,43 @@ export default function ShopImports({ onNavigate }) {
           </div>
 
           <div className="settings-layout">
-            <nav className="settings-nav">
-              <button className={active === 'all' ? 'active' : ''} onClick={() => setActive('all')}>
-                All vendors ({summary.items})
-              </button>
-              {namedVendors.map((v) => (
-                <button key={v.vendor} className={active === v.vendor ? 'active' : ''} onClick={() => setActive(v.vendor)}>
-                  {v.vendor} ({v.count})
-                </button>
-              ))}
-              {uncategorized && uncategorized.count > 0 && (
-                <button className={active === '__uncat__' ? 'active' : ''} onClick={() => setActive('__uncat__')}>
-                  (Unspecified) ({uncategorized.count})
-                </button>
-              )}
-            </nav>
-
             <div className="settings-body" style={{ padding: 0, overflow: 'auto' }}>
-              <div style={{ padding: 12, display: 'flex', gap: 10, alignItems: 'center', borderBottom: '1px solid var(--border)' }}>
-                <input type="search" style={{ flex: 1 }} placeholder="Search SKU, name, barcode…" value={search} onChange={(e) => setSearch(e.target.value)} />
-                <span className="muted">{rows.length} shown</span>
+              <div className="shop-tabs-bar">
+                <nav className="shop-import-tabs">
+                  <button
+                    style={{ borderBottom: active === 'all' ? '3px solid var(--navy)' : '3px solid transparent',
+                             color: active === 'all' ? 'var(--navy)' : 'inherit' }}
+                    onClick={() => setActive('all')}
+                  >
+                    All vendors <span className="tab-count">{summary.items}</span>
+                  </button>
+                  {namedVendors.map((v) => {
+                    const c = vendorColor(v.vendor)
+                    return (
+                      <button
+                        key={v.vendor}
+                        style={{ borderBottom: active === v.vendor ? `3px solid ${c.accent}` : '3px solid transparent',
+                                 color: active === v.vendor ? c.fg : 'inherit' }}
+                        onClick={() => setActive(v.vendor)}
+                        title={v.vendor}
+                      >
+                        <span className="tab-dot" style={{ background: c.dot }} />
+                        <span className="tab-name">{v.vendor}</span>
+                        <span className="tab-count" style={{ background: active === v.vendor ? c.accent : 'rgba(0,0,0,0.06)', color: active === v.vendor ? '#fff' : 'inherit' }}>{v.count}</span>
+                      </button>
+                    )
+                  })}
+                  {uncategorized && uncategorized.count > 0 && (
+                    <button
+                      style={{ borderBottom: active === '__uncat__' ? '3px solid var(--muted)' : '3px solid transparent',
+                               color: active === '__uncat__' ? 'var(--text)' : 'inherit' }}
+                      onClick={() => setActive('__uncat__')}
+                    >
+                      (Unspecified) <span className="tab-count">{uncategorized.count}</span>
+                    </button>
+                  )}
+                </nav>
+                <input type="search" className="shop-import-search" placeholder="Search SKU, name, barcode…" value={search} onChange={(e) => setSearch(e.target.value)} />
               </div>
               <table>
                 <thead><tr>
@@ -119,16 +137,22 @@ export default function ShopImports({ onNavigate }) {
                   <SortTh label="Price" col="unit_price" sort={sort} align="right" />
                 </tr></thead>
                 <tbody>
-                  {sort.sort(rows).map((r) => (
+                  {sort.sort(rows).map((r) => {
+                    const c = vendorColor(r.source_vendor)
+                    return (
                     <tr key={r.id}>
-                      <td><button className="linklike" onClick={() => onNavigate?.('partDetail', r.id)}>{r.sku}</button></td>
+                      <td>
+                        <span className="tag-dot" style={{ background: c.dot }} title={`Source vendor: ${r.source_vendor || 'unspecified'}`} />
+                        <button className="linklike" onClick={() => onNavigate?.('partDetail', r.id)}>{r.sku}</button>
+                      </td>
                       <td>{r.name}</td>
                       <td className="muted">{r.category || '—'}</td>
                       <td className="num">{r.on_hand}</td>
                       <td className="num">${Number(r.unit_cost).toFixed(2)}</td>
                       <td className="num">${Number(r.unit_price).toFixed(2)}</td>
                     </tr>
-                  ))}
+                    )
+                  })}
                   {rows.length === 0 && <tr><td colSpan={6} className="muted" style={{ padding: 20, textAlign: 'center' }}>No imported items in this vendor tab — try a different one.</td></tr>}
                 </tbody>
               </table>
