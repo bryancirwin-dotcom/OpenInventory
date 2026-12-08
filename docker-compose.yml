@@ -1,0 +1,26 @@
+services:
+  openinventory:
+    build:
+      context: .
+      network: host
+    ports:
+      - "8410:8410"
+    volumes:
+      - openinventory-data:/data
+    restart: unless-stopped
+    environment:
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_FROM=${SMTP_FROM:-}
+      - SMTP_FROM_NAME=${SMTP_FROM_NAME:-OpenInventory}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - SHOPIFY_SHOP=${SHOPIFY_SHOP:-}
+      - SHOPIFY_CLIENT_ID=${SHOPIFY_CLIENT_ID:-}
+      - SHOPIFY_CLIENT_SECRET=${SHOPIFY_CLIENT_SECRET:-}
+      - TZ=${TZ:-Etc/UTC}
+      - OI_ADMIN_EMAIL=${OI_ADMIN_EMAIL:-}
+      - OI_ADMIN_PASSWORD=${OI_ADMIN_PASSWORD:-}
+
+volumes:
+  openinventory-data:

@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Local database (demo data — re-create with `python -m app.seed`)
+*.db
+
+# Node / frontend build
+node_modules/
+frontend/dist/
+
+# Local secrets & installer-generated files
+.env
+docker-compose.installer.yml
+install.log
+data/
+branding/
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
