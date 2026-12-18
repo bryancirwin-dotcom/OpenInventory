@@ -24,6 +24,8 @@ def migrate():
             ("terms", "ALTER TABLE purchase_orders ADD COLUMN terms VARCHAR DEFAULT 'Net 30'"),
             ("required_date", "ALTER TABLE purchase_orders ADD COLUMN required_date VARCHAR DEFAULT ''"),
             ("promised_date", "ALTER TABLE purchase_orders ADD COLUMN promised_date VARCHAR DEFAULT ''"),
+            ("co_seq", "ALTER TABLE purchase_orders ADD COLUMN co_seq INTEGER DEFAULT 0"),
+            ("job_number", "ALTER TABLE purchase_orders ADD COLUMN job_number VARCHAR DEFAULT ''"),
         ):
             if col not in cols:
                 conn.exec_driver_sql(ddl)
@@ -62,6 +64,10 @@ def migrate():
             conn.exec_driver_sql("ALTER TABLE items ADD COLUMN source_vendor VARCHAR DEFAULT ''")
         if "max_qty" not in item_cols:
             conn.exec_driver_sql("ALTER TABLE items ADD COLUMN max_qty FLOAT DEFAULT 0.0")
+        if "primary_vendor_id" not in item_cols:
+            conn.exec_driver_sql("ALTER TABLE items ADD COLUMN primary_vendor_id INTEGER REFERENCES vendors(id)")
+        if "secondary_vendor_id" not in item_cols:
+            conn.exec_driver_sql("ALTER TABLE items ADD COLUMN secondary_vendor_id INTEGER REFERENCES vendors(id)")
         conn.commit()
 
 

@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from ..database import get_db
 from .. import models
+from ..services import generate_barcode, backfill_item_vendors
 from ..shopify_client import (
     is_configured, list_locations, list_products, get_inventory_levels,
 )
@@ -126,6 +127,8 @@ def shopify_import(dry_run: bool = False, db: Session = Depends(get_db)):
 
             item = db.query(models.Item).filter(models.Item.sku == sku).first()
             was_new = False
+            if not barcode:
+                barcode = item.barcode if item and item.barcode else generate_barcode(db)
             base_kwargs = dict(
                 name=name,
                 item_type="stock",
@@ -173,11 +176,13 @@ def shopify_import(dry_run: bool = False, db: Session = Depends(get_db)):
                 stock_rows.append({"sku": sku, "warehouse_id": wh_id, "qty": available})
 
     db.commit()
+    vendor_links = backfill_item_vendors(db)
     return {
         "created": created,
         "updated": updated,
         "stock_rows": len(stock_rows),
         "locations_mapped": len(sid_to_wh),
+        "vendor_links": vendor_links,
     }
 
 

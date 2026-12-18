@@ -131,6 +131,7 @@ export default function ShopImports({ onNavigate }) {
                 <thead><tr>
                   <SortTh label="SKU" col="sku" sort={sort} />
                   <SortTh label="Name" col="name" sort={sort} />
+                  <SortTh label="Vendor / supplier" col="source_vendor" sort={sort} />
                   <SortTh label="Category" col="category" sort={sort} />
                   <SortTh label="On hand" col="on_hand" sort={sort} align="right" />
                   <SortTh label="Cost" col="unit_cost" sort={sort} align="right" />
@@ -146,6 +147,7 @@ export default function ShopImports({ onNavigate }) {
                         <button className="linklike" onClick={() => onNavigate?.('partDetail', r.id)}>{r.sku}</button>
                       </td>
                       <td>{r.name}</td>
+                      <td>{r.source_vendor || <span className="muted">—</span>}</td>
                       <td className="muted">{r.category || '—'}</td>
                       <td className="num">{r.on_hand}</td>
                       <td className="num">${Number(r.unit_cost).toFixed(2)}</td>
@@ -153,7 +155,7 @@ export default function ShopImports({ onNavigate }) {
                     </tr>
                     )
                   })}
-                  {rows.length === 0 && <tr><td colSpan={6} className="muted" style={{ padding: 20, textAlign: 'center' }}>No imported items in this vendor tab — try a different one.</td></tr>}
+                  {rows.length === 0 && <tr><td colSpan={7} className="muted" style={{ padding: 20, textAlign: 'center' }}>No imported items in this vendor tab — try a different one.</td></tr>}
                 </tbody>
               </table>
             </div>

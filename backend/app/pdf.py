@@ -78,7 +78,7 @@ def _esc(s):
 
 
 def generate_po_pdf(po, lines, vendor_name, vendor_contact=None, vendor_email=None,
-                    vendor_address=None, vendor_phone=None) -> bytes:
+                    vendor_address=None, vendor_phone=None, change_orders=None) -> bytes:
     base, h_title, h_meta, h_label, h_body, f_note, h_th = _styles()
     comp = _company()
     buf = BytesIO()
@@ -123,9 +123,11 @@ def generate_po_pdf(po, lines, vendor_name, vendor_contact=None, vendor_email=No
 
     # ---------- Title row: PURCHASE ORDER + meta ----------
     created = po.created_at.strftime("%B %d, %Y") if po.created_at else ""
+    job_number = getattr(po, "job_number", "") or "—"
     right_meta = Table(
         [
             [Paragraph("ORDER DATE", h_label), Paragraph(created, base)],
+            [Paragraph("JOB #", h_label), Paragraph(_esc(job_number), base)],
             [Paragraph("REQUIRED", h_label), Paragraph(_esc(po.required_date or "—"), base)],
             [Paragraph("PROMISED", h_label), Paragraph(_esc(po.promised_date or "—"), base)],
             [Paragraph("TERMS", h_label), Paragraph(_esc(po.terms or "Net 30"), base)],
@@ -143,6 +145,9 @@ def generate_po_pdf(po, lines, vendor_name, vendor_contact=None, vendor_email=No
         Paragraph("No.&nbsp;" + _esc(po.po_number),
                   ParagraphStyle("ponum", fontName="Helvetica-Bold", fontSize=17, textColor=DARK, leading=20, spaceBefore=2)),
     ]
+    if getattr(po, "job_number", ""):
+        title_cell.append(Paragraph("Job #&nbsp;" + _esc(po.job_number),
+                                    ParagraphStyle("jobnum", fontName="Helvetica-Bold", fontSize=11, textColor=DARK, leading=14, spaceBefore=2)))
     title_row = Table(
         [[title_cell, right_meta]],
         colWidths=[3.4 * inch, 3.3 * inch],
@@ -232,6 +237,51 @@ def generate_po_pdf(po, lines, vendor_name, vendor_contact=None, vendor_email=No
 
     flow.append(table)
     flow.append(Spacer(1, 14))
+
+    # ---------- Approved change orders (amendments to the original PO) ----------
+    if change_orders:
+        for co in change_orders:
+            delta = float(co.get("total_delta", 0.0) or 0.0)
+            delta_text = ("+" if delta >= 0 else "-") + f"${abs(delta):,.2f}"
+            head = Table([[
+                Paragraph("CHANGE ORDER " + _esc(co.get("change_number", "")), h_label),
+                Paragraph("REASON: " + _esc(co.get("reason", "")), base),
+                Paragraph("NET: " + delta_text, base),
+            ]], colWidths=[1.8 * inch, 3.9 * inch, 1.6 * inch],
+                style=TableStyle([
+                    ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FBF3EC")),
+                    ("BOX", (0, 0), (-1, -1), 0.75, ACCENT),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                    ("TOPPADDING", (0, 0), (-1, -1), 4),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ]))
+            detail_rows = [[
+                Paragraph("PART", h_th), Paragraph("CHANGE", h_th),
+                Paragraph("QTY", h_th), Paragraph("PRICE", h_th),
+            ]]
+            for cl in co.get("lines", []):
+                detail_rows.append([
+                    Paragraph(_esc(cl.get("sku", "")), base),
+                    Paragraph(_esc((cl.get("action") or "update").title()), base),
+                    Paragraph(f"{float(cl.get('qty_before', 0) or 0):g} -&gt; {float(cl.get('qty_after', 0) or 0):g}", base),
+                    Paragraph(f"${float(cl.get('cost_before', 0) or 0):,.2f} -&gt; ${float(cl.get('cost_after', 0) or 0):,.2f}", base),
+                ])
+            detail_table = Table(detail_rows,
+                                 colWidths=[1.2 * inch, 0.9 * inch, 2.1 * inch, 3.1 * inch],
+                                 repeatRows=1,
+                                 style=TableStyle([
+                                     ("BACKGROUND", (0, 0), (-1, 0), DARK),
+                                     ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                                     ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                                     ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                                     ("TOPPADDING", (0, 0), (-1, -1), 3),
+                                     ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                                     ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#FAF7F5")]),
+                                 ]))
+            flow.append(head)
+            flow.append(detail_table)
+            flow.append(Spacer(1, 8))
 
     # ---------- Terms + notes ----------
     if po.note:

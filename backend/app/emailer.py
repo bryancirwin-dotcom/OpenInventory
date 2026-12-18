@@ -84,3 +84,56 @@ def send_po_email(to_address: str, po_number: str, pdf_bytes: bytes):
         if user and pwd:
             smtp.login(user, pwd)
         smtp.send_message(msg)
+
+
+def send_rfq_email(to_address: str, rfq_number: str, vendor_name: str, lines: list[dict],
+                   note: str = "", due_date: str = ""):
+    host = _cfg("smtp_host", "smtp.office365.com")
+    port = _cfg_int("smtp_port", 587)
+    user = _cfg("smtp_user")
+    pwd = _cfg("smtp_password")
+    from_addr = _cfg("smtp_from", "") or user
+    from_name = _cfg("smtp_from_name", "OpenInventory")
+    use_tls = _cfg_bool("smtp_use_tls", True)
+    company = _cfg("company_name", "OpenInventory")
+    contact_email = _cfg("company_email", "")
+
+    if not pwd:
+        raise SMTPNotConfigured(
+            "SMTP password not set — open Settings → Email and save your SMTP credentials.")
+
+    msg = EmailMessage()
+    msg["From"] = f"{from_name} <{from_addr}>"
+    msg["To"] = to_address
+    msg["Subject"] = f"Request for Quote {rfq_number} — {company}"
+
+    rows = ["SKU | Item | Qty | Target unit price | Vendor part #",
+            "----|------|-----|-------------------|--------------"]
+    for line in lines:
+        rows.append(
+            f"{line.get('sku', '')} | {line.get('item_name', '')} | "
+            f"{line.get('qty', '')} {line.get('unit', 'ea')} | "
+            f"${float(line.get('target_price') or 0):,.2f} | "
+            f"{line.get('vendor_part_number', '') or '—'}"
+        )
+    due = f"\nPlease respond by {due_date}.\n" if due_date else "\n"
+    text = (
+        f"Good day {vendor_name},\n\n"
+        f"Please provide a quotation for the following items (reference {rfq_number}):\n\n"
+        + "\n".join(rows) + "\n"
+        + due
+        + (f"Notes: {note}\n\n" if note else "")
+        + "Please include your unit price, lead time and any minimum order quantities.\n\n"
+        f"Thank you,\n{company}\n{contact_email}\n"
+    )
+    msg.set_content(text)
+
+    with smtplib.SMTP(host, port, timeout=30) as smtp:
+        if use_tls:
+            smtp.ehlo()
+            context = ssl.create_default_context()
+            smtp.starttls(context=context)
+            smtp.ehlo()
+        if user and pwd:
+            smtp.login(user, pwd)
+        smtp.send_message(msg)

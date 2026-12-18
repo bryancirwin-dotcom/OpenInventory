@@ -408,7 +408,6 @@ export default function Sales({ onNavigate }) {
         )}
         </Modal>
       )}
-      )}
 
       {shipping && (
         <Modal title={`Ship ${shipping.so_number}`} onClose={() => setShipping(null)} size="wide"

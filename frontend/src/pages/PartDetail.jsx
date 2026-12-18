@@ -104,6 +104,13 @@ export default function PartDetail({ itemId, onNavigate }) {
       </div>
 
       {item.barcode && <p className="muted">Barcode: <code>{item.barcode}</code></p>}
+      {(item.primary_vendor_name || item.secondary_vendor_name) && (
+        <p className="muted">
+          {item.primary_vendor_name && <>Primary supplier: <strong>{item.primary_vendor_name}</strong></>}
+          {item.primary_vendor_name && item.secondary_vendor_name && ' · '}
+          {item.secondary_vendor_name && <>Backup supplier: <strong>{item.secondary_vendor_name}</strong></>}
+        </p>
+      )}
       {item.description && <p style={{ whiteSpace: 'pre-wrap' }}>{item.description}</p>}
       {item.superseded_by && (
         <div className="supersede-banner">

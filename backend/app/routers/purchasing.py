@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
@@ -10,9 +12,32 @@ from ..emailer import send_po_email, SMTPNotConfigured
 router = APIRouter(prefix="/api/purchase-orders", tags=["purchasing"])
 
 
+def co_out(co: models.PurchaseOrderChangeOrder) -> schemas.POChangeOrderOut:
+    out = schemas.POChangeOrderOut(
+        id=co.id, po_id=co.po_id, change_number=co.change_number,
+        reason=co.reason or "", note=co.note or "", status=co.status,
+        total_before=co.total_before or 0.0, total_after=co.total_after or 0.0,
+        total_delta=co.total_delta or 0.0,
+        created_at=co.created_at, decided_at=co.decided_at, lines=[],
+    )
+    for line in (co.lines or []):
+        item = line.item
+        out.lines.append(schemas.POChangeLineOut(
+            id=line.id, item_id=line.item_id,
+            sku=item.sku if item else None,
+            item_name=item.name if item else None,
+            action=line.action or "update",
+            qty_before=line.qty_before or 0.0, qty_after=line.qty_after or 0.0,
+            cost_before=line.cost_before or 0.0, cost_after=line.cost_after or 0.0,
+        ))
+    return out
+
+
 def po_out(po: models.PurchaseOrder) -> schemas.POOut:
     out = schemas.POOut(
-        id=po.id, po_number=po.po_number, vendor_id=po.vendor_id,
+        id=po.id, po_number=po.po_number,
+        job_number=getattr(po, "job_number", "") or "",
+        vendor_id=po.vendor_id,
         vendor_name=po.vendor.name if po.vendor else None,
         status=po.status, note=po.note,
         terms=getattr(po, "terms", "Net 30") or "Net 30",
@@ -24,6 +49,7 @@ def po_out(po: models.PurchaseOrder) -> schemas.POOut:
             schemas.PORevisionOut(id=r.id, changed_at=r.changed_at, summary=r.summary)
             for r in (po.revisions or [])
         ],
+        change_orders=[co_out(c) for c in (po.change_orders or [])],
     )
     for line in po.lines:
         lo = schemas.POLineOut(
@@ -63,6 +89,7 @@ def create_po(payload: schemas.POIn, db: Session = Depends(get_db)):
         raise HTTPException(404, "Vendor not found")
     po = models.PurchaseOrder(
         po_number=next_number(db, models.PurchaseOrder, "po_number", "PO"),
+        job_number=payload.job_number or "",
         vendor_id=payload.vendor_id, status="ordered", note=payload.note,
         terms=payload.terms or "Net 30",
         required_date=payload.required_date or "",
@@ -170,6 +197,10 @@ def update_po(po_id: int, payload: schemas.POUpdateIn, db: Session = Depends(get
         changes.append(f"vendor {old_name} → {new_vendor.name}")
         po.vendor_id = payload.vendor_id
 
+    if payload.job_number is not None and payload.job_number != (po.job_number or ""):
+        changes.append(f"job {po.job_number or '—'} → {payload.job_number or '—'}")
+        po.job_number = payload.job_number
+
     if payload.note is not None and payload.note != (po.note or ""):
         changes.append("note updated")
         po.note = payload.note
@@ -241,6 +272,199 @@ def update_po(po_id: int, payload: schemas.POUpdateIn, db: Session = Depends(get
     return po_out(po)
 
 
+# ---------- Purchase order change orders ----------
+
+def _po_snapshot(po: models.PurchaseOrder) -> str:
+    """Fingerprint of every PO line, used to detect edits made after a draft was created."""
+    return ";".join(
+        f"{l.item_id}:{(l.qty_ordered or 0):g}@{(l.unit_cost or 0):g}"
+        for l in sorted(po.lines, key=lambda x: x.item_id)
+    )
+
+
+def _get_co(db: Session, po_id: int, co_id: int):
+    co = db.query(models.PurchaseOrderChangeOrder).filter(
+        models.PurchaseOrderChangeOrder.id == co_id,
+        models.PurchaseOrderChangeOrder.po_id == po_id).first()
+    if not co:
+        raise HTTPException(404, "Change order not found")
+    return co
+
+
+@router.get("/{po_id}/change-orders", response_model=list[schemas.POChangeOrderOut])
+def list_change_orders(po_id: int, db: Session = Depends(get_db)):
+    po = db.query(models.PurchaseOrder).get(po_id)
+    if not po:
+        raise HTTPException(404, "Purchase order not found")
+    return [co_out(c) for c in po.change_orders]
+
+
+@router.post("/{po_id}/change-orders", response_model=schemas.POChangeOrderOut, status_code=201)
+def create_change_order(po_id: int, payload: schemas.POChangeOrderIn, db: Session = Depends(get_db)):
+    po = db.query(models.PurchaseOrder).get(po_id)
+    if not po:
+        raise HTTPException(404, "Purchase order not found")
+    if po.status == "cancelled":
+        raise HTTPException(400, "Cannot change a cancelled purchase order")
+    if any(c.status == "draft" for c in (po.change_orders or [])):
+        raise HTTPException(400, "A draft change order already exists — approve or discard it first")
+    if not (payload.reason or "").strip():
+        raise HTTPException(400, "A reason is required for a change order")
+    if not payload.lines:
+        raise HTTPException(400, "A change order needs at least one line")
+
+    existing = {l.item_id: l for l in po.lines}
+    seen = set()
+    for cl in payload.lines:
+        if cl.item_id in seen:
+            raise HTTPException(400, f"Item {cl.item_id} appears more than once")
+        seen.add(cl.item_id)
+        if cl.qty_after < 0 or cl.cost_after < 0:
+            raise HTTPException(400, "Change order qty and cost must not be negative")
+        if not db.query(models.Item).get(cl.item_id):
+            raise HTTPException(404, f"Item {cl.item_id} not found")
+        old = existing.get(cl.item_id)
+        if old and cl.qty_after < (old.qty_received or 0) - 1e-9:
+            item = db.query(models.Item).get(cl.item_id)
+            raise HTTPException(400, f"Cannot lower {item.sku} below its received qty ({old.qty_received})")
+
+    total_before = sum((l.qty_ordered or 0) * (l.unit_cost or 0) for l in po.lines)
+    after = {iid: ((l.qty_ordered or 0), (l.unit_cost or 0)) for iid, l in existing.items()}
+    for cl in payload.lines:
+        after[cl.item_id] = (cl.qty_after, cl.cost_after)
+    total_after = sum(q * c for q, c in after.values())
+
+    seq = getattr(po, "co_seq", 0) or 0
+    if not seq:  # back-compat: derive from existing CO numbers on older rows
+        nums = []
+        for c in (po.change_orders or []):
+            suffix = (c.change_number or "").rsplit("-", 1)[-1]
+            if suffix.isdigit():
+                nums.append(int(suffix))
+        seq = max(nums, default=0)
+    seq += 1
+    po.co_seq = seq
+    change_number = f"CO-{seq:04d}"
+
+    co = models.PurchaseOrderChangeOrder(
+        po_id=po.id, change_number=change_number,
+        reason=payload.reason.strip(), note=payload.note or "",
+        status="draft", total_before=total_before, total_after=total_after,
+        total_delta=total_after - total_before, lines_snapshot=_po_snapshot(po),
+    )
+    for cl in payload.lines:
+        old = existing.get(cl.item_id)
+        if old is None:
+            action = "added"
+        elif cl.qty_after <= 1e-9:
+            action = "removed"
+        else:
+            action = "updated"
+        co.lines.append(models.PurchaseOrderChangeOrderLine(
+            item_id=cl.item_id, action=action,
+            qty_before=(old.qty_ordered or 0) if old else 0.0,
+            qty_after=cl.qty_after,
+            cost_before=(old.unit_cost or 0) if old else 0.0,
+            cost_after=cl.cost_after,
+        ))
+    db.add(co)
+    db.commit()
+    db.refresh(co)
+    return co_out(co)
+
+
+@router.post("/{po_id}/change-orders/{co_id}/approve", response_model=schemas.POOut)
+def approve_change_order(po_id: int, co_id: int, db: Session = Depends(get_db)):
+    po = db.query(models.PurchaseOrder).get(po_id)
+    if not po:
+        raise HTTPException(404, "Purchase order not found")
+    co = _get_co(db, po_id, co_id)
+    if co.status != "draft":
+        raise HTTPException(400, f"Change order is already {co.status}")
+    if po.status == "cancelled":
+        raise HTTPException(400, "Cannot apply a change order to a cancelled purchase order")
+
+    if _po_snapshot(po) != (co.lines_snapshot or ""):
+        raise HTTPException(409, "The purchase order changed since this change order was created — discard it and create a new one")
+
+    by_item = {l.item_id: l for l in po.lines}
+    applied = []
+    for cl in (co.lines or []):
+        item = db.query(models.Item).get(cl.item_id)
+        sku = item.sku if item else str(cl.item_id)
+        line = by_item.get(cl.item_id)
+        if cl.action == "removed" or (cl.qty_after or 0) <= 1e-9:
+            if line is None:
+                continue
+            if (line.qty_received or 0) > 1e-9:
+                raise HTTPException(400, f"Cannot remove {sku} — it has received qty")
+            po.lines.remove(line)
+            applied.append(f"-{sku} ×{cl.qty_before:g}")
+            continue
+        if (cl.qty_after or 0) < ((line.qty_received or 0) if line else 0) - 1e-9:
+            raise HTTPException(400, f"Cannot lower {sku} below its received qty")
+        if line is None:
+            po.lines.append(models.PurchaseOrderLine(
+                item_id=cl.item_id, qty_ordered=cl.qty_after,
+                qty_received=0.0, unit_cost=cl.cost_after))
+            applied.append(f"+{sku} ×{cl.qty_after:g} @ ${cl.cost_after:,.2f}")
+        else:
+            old_qty, old_cost = line.qty_ordered, line.unit_cost
+            line.qty_ordered = cl.qty_after
+            line.unit_cost = cl.cost_after
+            if abs((old_qty or 0) - cl.qty_after) > 1e-9:
+                applied.append(f"{sku} qty {old_qty:g}→{cl.qty_after:g}")
+            if abs((old_cost or 0) - (cl.cost_after or 0)) > 1e-9:
+                applied.append(f"{sku} cost ${(old_cost or 0):,.2f}→${cl.cost_after:,.2f}")
+
+    if po.lines and all((l.qty_received or 0) >= (l.qty_ordered or 0) - 1e-9 for l in po.lines):
+        po.status = "received"
+    elif po.status == "received":
+        po.status = "ordered"
+
+    co.status = "approved"
+    co.decided_at = datetime.utcnow()
+    db.add(models.PurchaseOrderRevision(
+        po_id=po.id,
+        summary=f"Change order {co.change_number} approved: " + ("; ".join(applied) or "no line changes")
+                + (f" — {co.reason}" if co.reason else "")))
+    db.commit()
+    db.refresh(po)
+    return po_out(po)
+
+
+@router.post("/{po_id}/change-orders/{co_id}/reject", response_model=schemas.POOut)
+def reject_change_order(po_id: int, co_id: int, db: Session = Depends(get_db)):
+    po = db.query(models.PurchaseOrder).get(po_id)
+    if not po:
+        raise HTTPException(404, "Purchase order not found")
+    co = _get_co(db, po_id, co_id)
+    if co.status != "draft":
+        raise HTTPException(400, f"Change order is already {co.status}")
+    co.status = "rejected"
+    co.decided_at = datetime.utcnow()
+    db.add(models.PurchaseOrderRevision(
+        po_id=po.id, summary=f"Change order {co.change_number} rejected"
+                + (f" — {co.reason}" if co.reason else "")))
+    db.commit()
+    db.refresh(po)
+    return po_out(po)
+
+
+@router.delete("/{po_id}/change-orders/{co_id}", response_model=schemas.POOut)
+def delete_change_order(po_id: int, co_id: int, db: Session = Depends(get_db)):
+    po = db.query(models.PurchaseOrder).get(po_id)
+    if not po:
+        raise HTTPException(404, "Purchase order not found")
+    co = _get_co(db, po_id, co_id)
+    if co.status != "draft":
+        raise HTTPException(400, "Only draft change orders can be discarded")
+    db.delete(co)
+    db.commit()
+    db.refresh(po)
+    return po_out(po)
+
+
 def _po_pdf_lines(po: models.PurchaseOrder):
     return [
         {"sku": l.item.sku if l.item else "", "item_name": l.item.name if l.item else "",
@@ -252,6 +476,21 @@ def _po_pdf_lines(po: models.PurchaseOrder):
 
 def _render_po_pdf(po: models.PurchaseOrder) -> bytes:
     v = po.vendor
+    co_pdf = []
+    for co in (po.change_orders or []):
+        if co.status != "approved":
+            continue
+        co_pdf.append({
+            "change_number": co.change_number,
+            "reason": co.reason or "",
+            "total_delta": co.total_delta or 0.0,
+            "lines": [{
+                "sku": l.item.sku if l.item else "",
+                "action": l.action or "update",
+                "qty_before": l.qty_before or 0.0, "qty_after": l.qty_after or 0.0,
+                "cost_before": l.cost_before or 0.0, "cost_after": l.cost_after or 0.0,
+            } for l in (co.lines or [])],
+        })
     return generate_po_pdf(
         po, _po_pdf_lines(po),
         vendor_name=v.name if v else "",
@@ -259,6 +498,7 @@ def _render_po_pdf(po: models.PurchaseOrder) -> bytes:
         vendor_email=v.email if v else None,
         vendor_address=v.address if v else None,
         vendor_phone=getattr(v, "phone", None) if v else None,
+        change_orders=co_pdf,
     )
 
 

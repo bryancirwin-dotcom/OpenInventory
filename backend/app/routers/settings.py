@@ -183,22 +183,27 @@ def _db_path() -> str:
     return os.path.abspath(db_path)
 
 
-_BACKUPS_DIR = "/data/backups"
-
-
 def _backups_dir() -> str:
-    os.makedirs(_BACKUPS_DIR, exist_ok=True)
-    return _BACKUPS_DIR
+    # Backups live next to the database file (the configured data directory):
+    # /data/backups in Docker, alongside openinventory.db in development.
+    base = os.path.dirname(_db_path())
+    d = os.path.join(base, "backups")
+    os.makedirs(d, exist_ok=True)
+    return d
 
 
 def _prune_old_backups(keep: int) -> None:
+    d = _backups_dir()
     if keep <= 0:
         return
-    files = sorted(
-        [os.path.join(_BACKUPS_DIR, f) for f in os.listdir(_BACKUPS_DIR) if f.endswith(".db")],
-        key=os.path.getmtime,
-        reverse=True,
-    )
+    try:
+        files = sorted(
+            [os.path.join(d, f) for f in os.listdir(d) if f.endswith(".db")],
+            key=os.path.getmtime,
+            reverse=True,
+        )
+    except OSError:
+        return
     for path in files[keep:]:
         try:
             os.remove(path)
@@ -218,7 +223,7 @@ def export_database():
 
 @router.post("/backup/run")
 def run_backup(db: Session = Depends(get_db)):
-    """Create a timestamped copy under /data/backups and prune old ones per settings."""
+    """Create a timestamped copy under the data directory's backups/ folder and prune old ones per settings."""
     path = _db_path()
     ts = datetime.now().strftime("%Y%m%d-%H%M%S")
     dest = os.path.join(_backups_dir(), f"openinventory-{ts}.db")
@@ -232,9 +237,16 @@ def run_backup(db: Session = Depends(get_db)):
 @router.get("/backups")
 def list_backups():
     out = []
-    for name in sorted(os.listdir(_backups_dir()) if os.path.isdir(_backups_dir()) else []):
+    d = _backups_dir()
+    try:
+        names = sorted(os.listdir(d))
+    except OSError:
+        names = []
+    for name in names:
         if name.endswith(".db"):
-            p = os.path.join(_BACKUPS_DIR, name)
+            p = os.path.join(d, name)
+            if not os.path.isfile(p):
+                continue
             out.append({
                 "name": name,
                 "bytes": os.path.getsize(p),
@@ -245,29 +257,53 @@ def list_backups():
 
 @router.post("/backup/restore-upload")
 async def restore_upload(file: UploadFile = File(...)):
-    """Upload a .db file (multipart) and atomically replace the live database."""
+    """Upload a .db file (multipart) and replace the live database."""
     if not file.filename or not file.filename.lower().endswith(".db"):
         raise HTTPException(400, "Upload must be a .db file")
     path = _db_path()
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(400, "Uploaded file is empty")
     tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".db")
     try:
-        tmp.write(await file.read())
+        tmp.write(raw)
         tmp.close()
+        # validate before touching the live database
         try:
             con = sqlite3.connect(tmp.name)
-            if con.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
-                raise HTTPException(400, "Backup file failed integrity_check")
-            tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            try:
+                if con.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                    raise HTTPException(400, "Backup file failed integrity_check")
+                tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            finally:
+                con.close()
             required = {"items", "warehouses", "stock_balances", "stock_transactions"}
             missing = required - tables
-            con.close()
             if missing:
                 raise HTTPException(400, f"Backup is missing expected tables: {sorted(missing)}")
         except HTTPException:
             raise
         except Exception as exc:
             raise HTTPException(400, f"Not a valid SQLite database: {exc}")
-        shutil.copyfileobj(open(tmp.name, "rb"), open(path, "wb"))
+        # release pooled connections, then overwrite in place
+        try:
+            from ..database import engine
+            engine.dispose()
+        except Exception:
+            pass
+        with open(tmp.name, "rb") as src, open(path, "wb") as dst:
+            shutil.copyfileobj(src, dst)
+            dst.flush()
+            try:
+                os.fsync(dst.fileno())
+            except OSError:
+                pass
+        # re-create any missing tables / columns for the restored (possibly older) DB
+        try:
+            from ..database import migrate
+            migrate()
+        except Exception:
+            pass
     finally:
         try:
             os.unlink(tmp.name)
@@ -281,7 +317,7 @@ def delete_backup(name: str):
     # guard against path traversal — only simple filenames allowed
     if "/" in name or "\\" in name or ".." in name:
         raise HTTPException(400, "Invalid backup name")
-    path = os.path.join(_BACKUPS_DIR, name)
+    path = os.path.join(_backups_dir(), name)
     if not os.path.isfile(path):
         raise HTTPException(404, "Backup not found")
     os.remove(path)
@@ -289,29 +325,51 @@ def delete_backup(name: str):
 
 
 @router.post("/backup/restore")
-def restore_from_backup(name: str):
+def restore_from_backup(name: str = None, payload: dict = None):
+    if not name and isinstance(payload, dict):
+        name = payload.get("name")
+    name = str(name or "").strip()
+    if not name:
+        raise HTTPException(400, "Backup name is required")
     if "/" in name or "\\" in name or ".." in name:
         raise HTTPException(400, "Invalid backup name")
-    src = os.path.join(_BACKUPS_DIR, name)
+    src = os.path.join(_backups_dir(), name)
     if not os.path.isfile(src):
         raise HTTPException(404, "Backup not found")
     path = _db_path()
     # validate the backup before replacing
     try:
         con = sqlite3.connect(src)
-        if con.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
-            raise HTTPException(400, "Backup file failed integrity_check")
-        tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        try:
+            if con.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                raise HTTPException(400, "Backup file failed integrity_check")
+            tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        finally:
+            con.close()
         required = {"items", "warehouses", "stock_balances", "stock_transactions"}
         missing = required - tables
-        con.close()
         if missing:
             raise HTTPException(400, f"Backup is missing expected tables: {sorted(missing)}")
     except HTTPException:
         raise
     except Exception as exc:
         raise HTTPException(400, f"Not a valid SQLite database: {exc}")
-    # bytes-swap: write in place so open handles keep working
-    shutil.copyfileobj(open(src, "rb"), open(path, "wb"))
+    try:
+        from ..database import engine
+        engine.dispose()
+    except Exception:
+        pass
+    with open(src, "rb") as s, open(path, "wb") as dst:
+        shutil.copyfileobj(s, dst)
+        dst.flush()
+        try:
+            os.fsync(dst.fileno())
+        except OSError:
+            pass
+    try:
+        from ..database import migrate
+        migrate()
+    except Exception:
+        pass
     return {"ok": True, "restored_from": name}
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api.js'
 
 const GROUP_ORDER = ['Company', 'Email', 'Shopify', 'Inventory', 'Images', 'QuickBooks', 'Branding', 'Features', 'Maintenance']
@@ -13,6 +13,7 @@ export default function Settings() {
   const [error, setError] = useState('')
   const [backups, setBackups] = useState(null)
   const [backupBusy, setBackupBusy] = useState(false)
+  const restoreInputRef = useRef(null)
   const [branding, setBranding] = useState(null)
   const [logoUrl, setLogoUrl] = useState('')
   const [logoBusy, setLogoBusy] = useState(false)
@@ -34,6 +35,22 @@ export default function Settings() {
 
   async function loadBackups() {
     try { setBackups(await api.getBackups()) } catch (e) { setError(e.message) }
+  }
+
+  async function restoreFromFile(file) {
+    if (!file) return
+    if (!file.name.toLowerCase().endsWith('.db')) { setError('Backup file must end in .db'); return }
+    if (!confirm(`Restore the selected file "${file.name}"?\n\nThis REPLACES the live database. All current data is overwritten with the contents of the uploaded file.`)) return
+    setBackupBusy(true)
+    try {
+      const r = await api.uploadRestore(file)
+      setNotice(`Restored from uploaded file: ${r.restored_from}.`)
+      await refresh()
+      await loadBackups()
+    } catch (e) { setError(e.message) } finally {
+      setBackupBusy(false)
+      if (restoreInputRef.current) restoreInputRef.current.value = ''
+    }
   }
 
   async function loadBranding() {
@@ -350,6 +367,18 @@ export default function Settings() {
                     await loadBackups()
                   } catch (e) { setError(e.message) } finally { setBackupBusy(false) }
                 }}>{backupBusy ? 'Backing up…' : 'Backup now'}</button>
+              </div>
+
+              <div className="btn-row" style={{ marginBottom: 14, alignItems: 'center' }}>
+                <input
+                  ref={restoreInputRef}
+                  type="file"
+                  accept=".db"
+                  style={{ display: 'none' }}
+                  onChange={(e) => restoreFromFile(e.target.files?.[0])}
+                />
+                <button className="btn secondary" disabled={backupBusy} onClick={() => restoreInputRef.current?.click()}>Restore from file…</button>
+                <span className="muted" style={{ fontSize: 13 }}>Select a <code>.db</code> backup from this computer (one you downloaded earlier, for example) and restore it as the live database.</span>
               </div>
 
               <table>

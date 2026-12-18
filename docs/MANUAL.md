@@ -13,7 +13,7 @@ or documentation.
 - Ships a working demo dataset (`DEMO-` items only — see [Demo data](#demo-data))
 - MIT license; your data never leaves your machine
 
-> **Honest status:** OpenInventory v0.1.0 has **no user accounts or login
+> **Honest status:** OpenInventory v0.4.0 has **no user accounts or login
 > screen yet**. Anyone who can reach the web UI can use it. Keep it on
 > `127.0.0.1` (the default) or a trusted network, or put it behind a reverse
 > proxy that adds authentication. See [Security](#security).
@@ -35,6 +35,7 @@ or documentation.
    - [Stock levels](#stock-levels)
    - [Transactions (the stock ledger)](#transactions-the-stock-ledger)
    - [Purchase orders](#purchase-orders)
+   - [Requests for quote](#requests-for-quote)
    - [Sales orders](#sales-orders)
    - [Manufacturing (BOM and production orders)](#manufacturing-bom-and-production-orders)
    - [Write-offs](#write-offs)
@@ -212,9 +213,9 @@ A sensible first session:
    **Settings → Images**).
 5. **Stock & Warehouses** — see the per-warehouse balances, add stock with
    an adjustment, or move stock between warehouses with a transfer.
-6. **Purchasing** — create a purchase order for a vendor, receive it
-   partially or fully, and optionally generate the PO PDF and email it to
-   the vendor.
+6. **Purchasing** — send a request for quote when you need bids, turn the
+   quoted lines into a purchase order, receive it partially or fully, and
+   optionally generate the PO PDF and email it to the vendor.
 7. **Reports** — the Valuation tab shows inventory value at cost/price;
    download the CSV for accounting.
 
@@ -244,6 +245,16 @@ cost, price, reorder level, max qty, type, barcode, description, photo.
   vendor-style grouping where it makes sense.
 - **Search** matches SKU, name, description and barcode; scanners work as
   keyboards (scan → type is already complete).
+- **Primary / secondary vendor:** each item has a primary vendor and an
+  optional secondary (backup) vendor, both chosen from a dropdown in the item
+  editor. Pick **＋ Add new vendor…** in the dropdown to create a supplier
+  without leaving the item. The Items list shows the primary vendor in a
+  sortable column; free-text vendors from older imports are converted to
+  vendor records automatically at startup.
+- **Barcodes:** new items get an internal EAN-13 barcode (prefix `200`)
+  automatically when the barcode field is left blank. Items created before
+  this feature are backfilled at startup. **Generate** in the item editor
+  previews or replaces the code.
 - **Inline editing:** in the list you can edit *cost* and *price* directly
   via the number cells.
 - **View vs Edit:** **View** opens the item's detail page (stock per
@@ -296,10 +307,48 @@ View them on the **Transactions** page (filterable by item/warehouse). The
 ### Purchase orders
 
 Draft → ordered → received/cancelled, with line-level partial receiving.
+Each PO includes an optional **Job #** (shown next to the PO number, in the PO
+detail, and on the PDF) for tying the order to a job/work order.
 Receiving updates stock with a moving-average cost. POs support revision
 history (every edit is logged) and **PDF output with letterhead** (Company
 settings) plus **email to vendor** (Email settings). Statuses shown depend on
 the tabs on the Purchasing page (Open / Shipped / All / Cancelled).
+
+#### Change orders
+
+Open a PO to see its **Change orders** panel. A change order is a numbered,
+formal amendment (`CO-0001`, `CO-0002`, …) that records a **reason**, optional
+note, and the resulting quantity/unit cost for each affected item, together with
+the before/after PO total and the net change.
+
+- **New change order** starts a draft pre-filled with the PO's current lines.
+  Edit the new qty/cost, add an item, or set a qty to `0` to remove a line, then
+  create the draft. The PO is **not** changed yet.
+- **Approve & apply** applies the draft to the PO, logs it in the edit history,
+  and includes it in the PO PDF (and therefore in an emailed PDF).
+- **Reject** records the decision without changing the PO; **Discard** deletes
+  a draft entirely.
+
+Only one draft per PO is allowed, and direct "Edit PO" is disabled while a
+draft exists. You cannot reduce a line below its already-received quantity or
+remove a line that has been received. If the PO is edited elsewhere after a
+draft is created, approval is blocked so the draft cannot overwrite newer
+values — discard it and create a fresh one.
+
+### Requests for quote
+
+The **Quote requests** tab on the Purchasing page records the prices you ask
+vendors to bid on before committing to a purchase order. Each request has a
+vendor, an optional response-by date and one or more lines with the item,
+quantity, target price, lead time and the vendor's part number.
+
+Lifecycle: `draft` → `sent` → `received` → `closed`. Email the request to the
+vendor from the request dialog (Email settings), then enter their quoted unit
+prices and lead times as they reply. Saving any quoted price moves the request
+to `received`. **Convert to PO** creates an ordered purchase order from every
+line that has a quoted price above zero and updates the vendor's catalog with
+the part number, lead time and price. Lines without a quoted price are left
+out of the PO.
 
 ### Sales orders
 
@@ -642,12 +691,43 @@ Delivered in **Settings → Maintenance**:
 
 ## Upgrade and uninstall
 
-**Upgrade**
+**Upgrade (standard / host has the source checkout)**
 
-1. Pull the new source (`git pull` or unpack the newer archive).
-2. Re-run the installer (or `docker compose up -d --build`).
-3. Schema migrations are additive and automatic on startup — your data is
-   preserved. Backups are written before any start if `backup_on_start`.
+1. Back up first (Settings → Maintenance → **Backup now**, or copy `./data` / the `openinventory-data` volume).
+2. Get the new source (`git pull` if you cloned the repo, or download/unpack the new source archive/installer snapshot).
+3. Rebuild and restart:
+   - Installer-based install: re-run `./installer/install.sh` (same flags as before). It rebuilds and restarts in place.
+   - Manual Docker: `docker compose up -d --build`
+4. Verify: open the app and confirm the footer/API version, and check `GET /api/health` returns `{"status":"ok"}`.
+
+Schema migrations are additive and run automatically on startup, so existing data is preserved. Keep `./data` / the `openinventory-data` volume — do not delete it.
+
+**Upgrade (remote host, no git on host — SFTP/upload workflow)**
+
+Use this when the host runs Docker but does not have the repo as a git checkout (example: source lives in `/opt/openinventory`).
+
+1. Back up the live DB/volume on the host.
+2. Upload only the source files that changed (or the full source) to the host's source directory (e.g. `/opt/openinventory`). Do **not** upload/copy `.env`, `data/`, `*.db`, `backups/`, `node_modules/`, `frontend/dist/`, or `.venv/`.
+3. On the host, from the source directory:
+   ```bash
+   docker build --network=host -t openinventory-openinventory .
+   docker compose up -d --force-recreate
+   ```
+   (`--network=host` is needed on hosts where Docker's default build DNS cannot reach package registries.)
+4. Verify:
+   ```bash
+   curl -fsS http://127.0.0.1:8410/api/health
+   docker logs --tail 50 openinventory-openinventory-1
+   ```
+5. Confirm the reported version in the UI footer / OpenAPI (`/openapi.json` → `info.version`).
+
+**Release/update checklist (maintainers)**
+
+1. Make and test changes locally (`python -m compileall -q backend/app`, `cd frontend && npm run build`).
+2. Bump version in `backend/app/main.py`, `frontend/package.json`, `frontend/package-lock.json`, `frontend/src/App.jsx`, and installer version text as needed.
+3. Update `docs/MANUAL.md` / README for user-visible behavior.
+4. Deploy to the target host and verify health + version + a real smoke test.
+5. Refresh the installer/source snapshot (exclude `.git`, `node_modules`, `frontend/dist`, `.venv`, `__pycache__`, DB/backups, `.env`, install logs), commit, and push to GitHub.
 
 **Uninstall** — see [Uninstalling](#uninstalling). Keeps data by default;
 `--purge` deletes `./data` after two checks (path safety + "looks like an OI

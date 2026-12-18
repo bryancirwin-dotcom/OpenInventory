@@ -4,6 +4,8 @@ import Modal from '../components/Modal.jsx'
 import { useSortable, SortTh } from '../components/sortable.jsx'
 
 const money = (n) => `$${Number(n || 0).toFixed(2)}`
+const signedMoney = (n) => `${Number(n) < 0 ? '-' : '+'}${money(Math.abs(Number(n || 0)))}`
+const coBadge = (s) => ({ draft: 'amber', approved: 'green', rejected: 'red' }[s] ?? 'gray')
 const TERM_PRESETS = ['Net 30', 'Net 45', 'Net 60', 'Net 90', 'Due on receipt']
 const emptyCatalogForm = { item_id: '', vendor_part_number: '', unit_cost: 0, lead_time_days: 0, is_preferred: false, pack_quantity: 1, price_breaks: [] }
 const termOptions = (current) => TERM_PRESETS.includes(current) ? TERM_PRESETS : [...TERM_PRESETS, current]
@@ -20,14 +22,20 @@ export default function Purchasing({ onNavigate }) {
   const poSort = useSortable('po_number')
   const vendorSort = useSortable('name')
   const poLineSort = useSortable('sku')
+  const rfqSort = useSortable('rfq_number')
   const [pos, setPos] = useState([])
   const [vendors, setVendors] = useState([])
   const [items, setItems] = useState([])
   const [warehouses, setWarehouses] = useState([])
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [rfqs, setRfqs] = useState([])
+  const [rfqFilter, setRfqFilter] = useState('open')
+  const [rfqCreating, setRfqCreating] = useState(null)   // {vendor_id, due_date, note, lines:[...]}
+  const [rfqView, setRfqView] = useState(null)           // fetched RFQ being viewed / edited
+  const [rfqBusy, setRfqBusy] = useState(false)
 
-  const [creating, setCreating] = useState(false)          // PO draft {vendor_id, note, lines:[{item_id, qty_ordered, unit_cost}]}
+  const [creating, setCreating] = useState(false)          // PO draft {vendor_id, job_number, note, lines:[{item_id, qty_ordered, unit_cost}]}
   const [catalogVendor, setCatalogVendor] = useState(null)  // vendor whose catalog is being managed
   const [catalogParts, setCatalogParts] = useState([])
   const [catalogForm, setCatalogForm] = useState(null)      // add/edit form state
@@ -38,11 +46,16 @@ export default function Purchasing({ onNavigate }) {
   const [receivingWh, setReceivingWh] = useState('')
   const [newVendor, setNewVendor] = useState(null)         // {name, contact, email, phone, address}
   const [formError, setFormError] = useState('')
+  const [coCreating, setCoCreating] = useState(null)       // {reason, note, lines:[{item_id, qty_after, cost_after, ...}]}
+  const [coBusy, setCoBusy] = useState(false)
+  const draftCO = viewingPO?.change_orders?.find((c) => c.status === 'draft') ?? null
 
   async function refresh() {
     try {
-      const [p, v, i, w] = await Promise.all([api.listPOs(), api.listVendors(), api.listItems(), api.listWarehouses()])
-      setPos(p); setVendors(v); setItems(i); setWarehouses(w); setError('')
+      const [p, v, i, w, r] = await Promise.all([
+        api.listPOs(), api.listVendors(), api.listItems(), api.listWarehouses(), api.listRFQs(),
+      ])
+      setPos(p); setVendors(v); setItems(i); setWarehouses(w); setRfqs(r); setError('')
     } catch (e) { setError(e.message) }
   }
 
@@ -109,6 +122,14 @@ export default function Purchasing({ onNavigate }) {
     } catch (e) { setFormError(e.message) }
   }
 
+  function syncPOEditor(p) {
+    setPoEdit({ vendor_id: p.vendor_id, job_number: p.job_number || '', terms: p.terms, required_date: p.required_date, promised_date: p.promised_date, note: p.note })
+    setPoLinesEdit(p.lines.map((l) => ({
+      key: `l${l.id}`, item_id: l.item_id, qty_ordered: l.qty_ordered, unit_cost: l.unit_cost,
+      qty_received: l.qty_received, sku: l.sku, item_name: l.item_name,
+    })))
+  }
+
   async function openPO(poId) {
     setFormError('')
     try {
@@ -116,12 +137,9 @@ export default function Purchasing({ onNavigate }) {
       setViewingPO(p)
       setShowPdf(false)
       setPoMode('view')
+      setCoCreating(null)
       ensureVendorCatalog(p.vendor_id)
-      setPoEdit({ vendor_id: p.vendor_id, terms: p.terms, required_date: p.required_date, promised_date: p.promised_date, note: p.note })
-      setPoLinesEdit(p.lines.map((l) => ({
-        key: `l${l.id}`, item_id: l.item_id, qty_ordered: l.qty_ordered, unit_cost: l.unit_cost,
-        qty_received: l.qty_received, sku: l.sku, item_name: l.item_name,
-      })))
+      syncPOEditor(p)
     } catch (e) { setError(e.message) }
   }
 
@@ -134,6 +152,7 @@ export default function Purchasing({ onNavigate }) {
     try {
       const updated = await api.updatePO(viewingPO.id, {
         vendor_id: poEdit.vendor_id ? Number(poEdit.vendor_id) : undefined,
+        job_number: poEdit.job_number,
         terms: poEdit.terms,
         required_date: poEdit.required_date,
         promised_date: poEdit.promised_date,
@@ -142,11 +161,7 @@ export default function Purchasing({ onNavigate }) {
       })
       setViewingPO(updated)
       setPoMode('view')
-      setPoEdit({ vendor_id: updated.vendor_id, terms: updated.terms, required_date: updated.required_date, promised_date: updated.promised_date, note: updated.note })
-      setPoLinesEdit(updated.lines.map((l) => ({
-        key: `l${l.id}`, item_id: l.item_id, qty_ordered: l.qty_ordered, unit_cost: l.unit_cost,
-        qty_received: l.qty_received, sku: l.sku, item_name: l.item_name,
-      })))
+      syncPOEditor(updated)
       setNotice('Purchase order saved. Edit logged with a timestamp.')
       refresh()
     } catch (e) { setFormError(e.message) }
@@ -154,6 +169,82 @@ export default function Purchasing({ onNavigate }) {
 
   async function discardPOEdit() {
     if (viewingPO) await openPO(viewingPO.id)
+  }
+
+  function openChangeOrder() {
+    setFormError('')
+    setCoCreating({
+      reason: '', note: '',
+      lines: viewingPO.lines.map((l) => ({
+        key: `co${l.id}`, item_id: l.item_id, sku: l.sku, item_name: l.item_name,
+        qty_before: l.qty_ordered, qty_after: l.qty_ordered,
+        cost_before: l.unit_cost, cost_after: l.unit_cost,
+      })),
+    })
+  }
+
+  function setCoLine(key, patch) {
+    setCoCreating((c) => ({ ...c, lines: c.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) }))
+  }
+
+  function addCoLine() {
+    const used = new Set((coCreating?.lines ?? []).map((l) => Number(l.item_id)))
+    const it = items.find((i) => i.is_active && !used.has(i.id)) ?? items.find((i) => !used.has(i.id))
+    setCoCreating((c) => ({ ...c, lines: [...c.lines, {
+      key: `conew${Date.now()}`, item_id: it?.id ?? '', sku: it?.sku ?? '', item_name: it?.name ?? '',
+      qty_before: 0, qty_after: 1, cost_before: 0,
+      cost_after: catalogCost(viewingPO.vendor_id, it?.id) ?? it?.unit_cost ?? 0,
+    }] }))
+  }
+
+  async function submitChangeOrder() {
+    setFormError('')
+    if (!(coCreating.reason || '').trim()) { setFormError('Enter a reason for this change order'); return }
+    if (!coCreating.lines.length) { setFormError('A change order needs at least one line'); return }
+    const seen = new Set()
+    for (const l of coCreating.lines) {
+      const id = Number(l.item_id)
+      if (!id) { setFormError('Every line needs an item'); return }
+      if (seen.has(id)) { setFormError('An item can only appear once on a change order'); return }
+      seen.add(id)
+      if (!(Number(l.qty_after) >= 0)) { setFormError('New qty must be zero or greater'); return }
+      if (!(Number(l.cost_after) >= 0)) { setFormError('New cost must be zero or greater'); return }
+    }
+    setCoBusy(true)
+    try {
+      const co = await api.createPOChangeOrder(viewingPO.id, {
+        reason: coCreating.reason.trim(), note: coCreating.note || '',
+        lines: coCreating.lines.map((l) => ({
+          item_id: Number(l.item_id), qty_after: Number(l.qty_after), cost_after: Number(l.cost_after),
+        })),
+      })
+      setViewingPO(await api.getPO(viewingPO.id))
+      setCoCreating(null)
+      setNotice(`${co.change_number} created as a draft — approve it to apply the changes.`)
+      refresh()
+    } catch (e) { setFormError(e.message) } finally { setCoBusy(false) }
+  }
+
+  async function actChangeOrder(co, action) {
+    setFormError('')
+    const words = { approve: 'Approve and apply', reject: 'Reject', delete: 'Discard' }
+    if (action !== 'delete' && !window.confirm(`${words[action]} change order ${co.change_number}?`)) return
+    try {
+      let updated
+      if (action === 'approve') updated = await api.approvePOChangeOrder(viewingPO.id, co.id)
+      else if (action === 'reject') updated = await api.rejectPOChangeOrder(viewingPO.id, co.id)
+      else updated = await api.deletePOChangeOrder(viewingPO.id, co.id)
+      setViewingPO(updated)
+      if (action === 'approve') {
+        syncPOEditor(updated)
+        setNotice(`${co.change_number} approved — the purchase order has been updated.`)
+      } else if (action === 'reject') {
+        setNotice(`${co.change_number} rejected. The purchase order is unchanged.`)
+      } else {
+        setNotice(`${co.change_number} discarded.`)
+      }
+      refresh()
+    } catch (e) { setFormError(e.message) }
   }
 
   function setPoLine(key, patch) {
@@ -182,11 +273,144 @@ export default function Purchasing({ onNavigate }) {
     } catch (e) { setFormError(e.message) } finally { setEmailing(false) }
   }
 
+  function startRFQ() {
+    setFormError('')
+    const first = vendors[0]?.id ?? ''
+    ensureVendorCatalog(first)
+    setRfqCreating({
+      vendor_id: first,
+      due_date: '',
+      note: '',
+      lines: [{
+        item_id: items[0]?.id ?? '',
+        qty_requested: 1,
+        target_price: items[0]?.unit_cost ?? 0,
+        lead_time_days: 0,
+        vendor_part_number: '',
+        note: '',
+      }],
+    })
+  }
+
+  function setRfqCreateLine(idx, patch) {
+    setRfqCreating((cur) => {
+      const lines = [...cur.lines]
+      lines[idx] = { ...lines[idx], ...patch }
+      return { ...cur, lines }
+    })
+  }
+
+  async function submitRFQ() {
+    setFormError('')
+    for (const l of rfqCreating.lines) {
+      if (!(Number(l.qty_requested) > 0)) { setFormError('Every line needs a qty greater than zero'); return }
+    }
+    try {
+      await api.createRFQ({
+        vendor_id: Number(rfqCreating.vendor_id),
+        due_date: rfqCreating.due_date,
+        note: rfqCreating.note,
+        lines: rfqCreating.lines.map((l) => ({
+          item_id: Number(l.item_id),
+          qty_requested: Number(l.qty_requested),
+          target_price: Number(l.target_price) || 0,
+          lead_time_days: Number(l.lead_time_days) || 0,
+          vendor_part_number: l.vendor_part_number || '',
+          note: l.note || '',
+        })),
+      })
+      setRfqCreating(null)
+      setNotice('Request for quote created.')
+      setTab('rfqs')
+      refresh()
+    } catch (e) { setFormError(e.message) }
+  }
+
+  async function openRFQ(id) {
+    setFormError('')
+    try { setRfqView(await api.getRFQ(id)) } catch (e) { setError(e.message) }
+  }
+
+  function setRfqLine(idx, patch) {
+    setRfqView((cur) => {
+      const lines = [...cur.lines]
+      lines[idx] = { ...lines[idx], ...patch }
+      return { ...cur, lines }
+    })
+  }
+
+  async function saveRFQ() {
+    setFormError('')
+    for (const l of rfqView.lines) {
+      if (!(Number(l.qty_requested) > 0)) { setFormError('Every line needs a qty greater than zero'); return }
+    }
+    try {
+      const updated = await api.updateRFQ(rfqView.id, {
+        vendor_id: Number(rfqView.vendor_id),
+        due_date: rfqView.due_date,
+        note: rfqView.note,
+        lines: rfqView.lines.map((l) => ({
+          item_id: Number(l.item_id),
+          qty_requested: Number(l.qty_requested),
+          target_price: Number(l.target_price) || 0,
+          quoted_price: l.quoted_price === '' || l.quoted_price === null || l.quoted_price === undefined
+            ? null : Number(l.quoted_price),
+          lead_time_days: Number(l.lead_time_days) || 0,
+          vendor_part_number: l.vendor_part_number || '',
+          note: l.note || '',
+        })),
+      })
+      setRfqView(updated)
+      setNotice(`${updated.rfq_number} saved.`)
+      refresh()
+    } catch (e) { setFormError(e.message) }
+  }
+
+  async function emailRFQ() {
+    if (!window.confirm(`Email quote request ${rfqView.rfq_number} to ${rfqView.vendor_name}?`)) return
+    setRfqBusy(true)
+    setFormError('')
+    try {
+      const updated = await api.sendRFQ(rfqView.id)
+      setRfqView(updated)
+      setNotice(`Emailed ${updated.rfq_number} to ${updated.vendor_name}.`)
+      refresh()
+    } catch (e) { setFormError(e.message) } finally { setRfqBusy(false) }
+  }
+
+  async function closeRFQ() {
+    if (!window.confirm(`Close ${rfqView.rfq_number}?`)) return
+    setRfqBusy(true)
+    setFormError('')
+    try {
+      const updated = await api.closeRFQ(rfqView.id)
+      setRfqView(updated)
+      setNotice(`${updated.rfq_number} closed.`)
+      refresh()
+    } catch (e) { setFormError(e.message) } finally { setRfqBusy(false) }
+  }
+
+  async function convertRFQ() {
+    const quoted = rfqView.lines.filter((l) => l.quoted_price !== null && l.quoted_price !== '' && Number(l.quoted_price) > 0)
+    if (!quoted.length) { setFormError('Enter at least one quoted price before converting to a PO'); return }
+    const number = rfqView.rfq_number
+    if (!window.confirm(`Create a purchase order for ${quoted.length} quoted line(s)?`)) return
+    setRfqBusy(true)
+    setFormError('')
+    try {
+      const po = await api.convertRFQ(rfqView.id)
+      setRfqView(null)
+      setNotice(`Purchase order ${po.po_number} created from ${number}.`)
+      setTab('pos')
+      refresh()
+    } catch (e) { setFormError(e.message) } finally { setRfqBusy(false) }
+  }
+
   function startCreate() {
     setFormError('')
     const firstVendorId = vendors[0]?.id ?? ''
     ensureVendorCatalog(firstVendorId)
-    setCreating({ vendor_id: firstVendorId, note: '', terms: 'Net 30', required_date: '', promised_date: '', lines: [{ item_id: items[0]?.id ?? '', qty_ordered: 1, unit_cost: items[0]?.unit_cost ?? 0 }] })
+    setCreating({ vendor_id: firstVendorId, job_number: '', note: '', terms: 'Net 30', required_date: '', promised_date: '', lines: [{ item_id: items[0]?.id ?? '', qty_ordered: 1, unit_cost: items[0]?.unit_cost ?? 0 }] })
   }
 
   async function submitPO() {
@@ -194,6 +418,7 @@ export default function Purchasing({ onNavigate }) {
     try {
       await api.createPO({
         vendor_id: Number(creating.vendor_id),
+        job_number: creating.job_number,
         note: creating.note,
         terms: creating.terms,
         required_date: creating.required_date,
@@ -266,6 +491,19 @@ export default function Purchasing({ onNavigate }) {
     return p.status === poFilter
   })
 
+  const rfqStatusBadge = (s) => ({ draft: 'gray', sent: 'amber', received: 'green', closed: 'gray', cancelled: 'red' }[s] ?? 'gray')
+  const rfqCounts = {
+    open: rfqs.filter((r) => r.status !== 'closed' && r.status !== 'cancelled').length,
+    received: rfqs.filter((r) => r.status === 'received').length,
+    closed: rfqs.filter((r) => r.status === 'closed').length,
+    all: rfqs.length,
+  }
+  const filteredRFQs = rfqs.filter((r) => {
+    if (rfqFilter === 'open') return r.status !== 'closed' && r.status !== 'cancelled'
+    if (rfqFilter === 'all') return true
+    return r.status === rfqFilter
+  })
+
   return (
     <div>
       <h1>Purchasing</h1>
@@ -273,6 +511,7 @@ export default function Purchasing({ onNavigate }) {
 
       <div className="toolbar">
         <button className={`btn ${tab === 'pos' ? '' : 'secondary'}`} onClick={() => setTab('pos')}>Purchase orders</button>
+        <button className={`btn ${tab === 'rfqs' ? '' : 'secondary'}`} onClick={() => setTab('rfqs')}>Quote requests ({rfqs.length})</button>
         <button className={`btn ${tab === 'vendors' ? '' : 'secondary'}`} onClick={() => setTab('vendors')}>Vendors ({vendors.length})</button>
       </div>
 
@@ -297,6 +536,7 @@ export default function Purchasing({ onNavigate }) {
             <table>
               <thead><tr>
                 <SortTh label="PO #" col="po_number" sort={poSort} />
+                <SortTh label="Job #" col="job_number" sort={poSort} />
                 <SortTh label="Vendor" col="vendor_name" sort={poSort} />
                 <SortTh label="Created" col="created_at" sort={poSort} />
                 <SortTh label="Status" col="status" sort={poSort} />
@@ -308,6 +548,7 @@ export default function Purchasing({ onNavigate }) {
                 {poSort.sort(filteredPOs).map((po) => (
                   <tr key={po.id}>
                     <td><button className="linklike" onClick={() => openPO(po.id)}>{po.po_number}</button></td>
+                    <td>{po.job_number || '—'}</td>
                     <td>{po.vendor_name}</td>
                     <td>{new Date(po.created_at).toLocaleDateString()}</td>
                     <td><span className={`badge ${statusBadge(po.status)}`}>{po.status}</span></td>
@@ -321,7 +562,7 @@ export default function Purchasing({ onNavigate }) {
                     </td>
                   </tr>
                 ))}
-                {filteredPOs.length === 0 && <tr><td colSpan={7} className="muted" style={{ padding: 20, textAlign: 'center' }}>No purchase orders in this category.</td></tr>}
+                {filteredPOs.length === 0 && <tr><td colSpan={8} className="muted" style={{ padding: 20, textAlign: 'center' }}>No purchase orders in this category.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -355,7 +596,147 @@ export default function Purchasing({ onNavigate }) {
         </>
       )}
 
-      {creating && (
+      {tab === 'rfqs' && (
+        <>
+          <div className="toolbar">
+            <button className="btn" onClick={startRFQ} disabled={!vendors.length || !items.length}>+ New quote request</button>
+            <div className="filter-group" role="tablist" aria-label="Quote request category">
+              {[['open', 'Open'], ['received', 'Quoted'], ['all', 'All'], ['closed', 'Closed']].map(([key, label]) => (
+                <button key={key} role="tab" aria-selected={rfqFilter === key}
+                        className={`chip ${rfqFilter === key ? 'active' : ''}`}
+                        onClick={() => setRfqFilter(key)}>
+                  {label} <span className="chip-count">{rfqCounts[key]}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="panel" style={{ padding: 0, overflow: 'auto' }}>
+            <table>
+              <thead><tr>
+                <SortTh label="RFQ #" col="rfq_number" sort={rfqSort} />
+                <SortTh label="Vendor" col="vendor_name" sort={rfqSort} />
+                <SortTh label="Created" col="created_at" sort={rfqSort} />
+                <SortTh label="Respond by" col="due_date" sort={rfqSort} />
+                <SortTh label="Status" col="status" sort={rfqSort} />
+                <th>Lines</th>
+                <th></th>
+              </tr></thead>
+              <tbody>
+                {rfqSort.sort(filteredRFQs).map((r) => (
+                  <tr key={r.id}>
+                    <td><button className="linklike" onClick={() => openRFQ(r.id)}>{r.rfq_number}</button></td>
+                    <td>{r.vendor_name}</td>
+                    <td>{new Date(r.created_at).toLocaleDateString()}</td>
+                    <td>{r.due_date || '—'}</td>
+                    <td><span className={`badge ${rfqStatusBadge(r.status)}`}>{r.status}</span></td>
+                    <td>{r.lines.map((l) => `${l.sku} ×${l.qty_requested}`).join(', ')}</td>
+                    <td><button className="btn small secondary" onClick={() => openRFQ(r.id)}>Open</button></td>
+                  </tr>
+                ))}
+                {filteredRFQs.length === 0 && <tr><td colSpan={7} className="muted" style={{ padding: 20, textAlign: 'center' }}>No quote requests in this category.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      {rfqCreating && (
+        <Modal title="New request for quote" onClose={() => setRfqCreating(null)} size="wide"
+          footer={<><button className="btn secondary" onClick={() => setRfqCreating(null)}>Cancel</button>
+            <button className="btn" onClick={submitRFQ}>Create request</button></>}>
+          {formError && <div className="error">{formError}</div>}
+          <div className="form-grid">
+            <div style={{ gridColumn: '1 / -1' }}><label>Vendor *</label>
+              <select style={{ width: '100%' }} value={rfqCreating.vendor_id}
+                      onChange={(e) => { ensureVendorCatalog(e.target.value); setRfqCreating({ ...rfqCreating, vendor_id: e.target.value }) }}>
+                {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+              </select>
+            </div>
+            <div><label>Respond by</label><input type="date" style={{ width: '100%' }} value={rfqCreating.due_date} onChange={(e) => setRfqCreating({ ...rfqCreating, due_date: e.target.value })} /></div>
+            <div style={{ gridColumn: '1 / -1' }}><label>Note to vendor</label><input style={{ width: '100%' }} value={rfqCreating.note} onChange={(e) => setRfqCreating({ ...rfqCreating, note: e.target.value })} placeholder="Delivery requirements, alternates acceptable, etc." /></div>
+          </div>
+          <label className="mt">Lines</label>
+          <div style={{ overflow: 'auto' }}>
+            <table>
+              <thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Target price</th><th className="num">Lead days</th><th>Vendor part #</th><th></th></tr></thead>
+              <tbody>
+                {rfqCreating.lines.map((l, idx) => (
+                  <tr key={idx}>
+                    <td>
+                      <select value={l.item_id} onChange={(e) => {
+                        const it = items.find((i) => i.id === Number(e.target.value))
+                        setRfqCreateLine(idx, {
+                          item_id: e.target.value,
+                          target_price: catalogCost(rfqCreating.vendor_id, it?.id) ?? it?.unit_cost ?? 0,
+                        })
+                      }}>{items.map((i) => <option key={i.id} value={i.id}>{i.sku} — {i.name}</option>)}</select>
+                    </td>
+                    <td className="num"><input type="number" min="0" step="any" style={{ width: 80 }} value={l.qty_requested} onChange={(e) => setRfqCreateLine(idx, { qty_requested: e.target.value })} /></td>
+                    <td className="num"><input type="number" min="0" step="0.01" style={{ width: 100 }} value={l.target_price} onChange={(e) => setRfqCreateLine(idx, { target_price: e.target.value })} /></td>
+                    <td className="num"><input type="number" min="0" step="1" style={{ width: 80 }} value={l.lead_time_days} onChange={(e) => setRfqCreateLine(idx, { lead_time_days: e.target.value })} /></td>
+                    <td><input style={{ width: 140 }} value={l.vendor_part_number} onChange={(e) => setRfqCreateLine(idx, { vendor_part_number: e.target.value })} /></td>
+                    <td><button className="btn small danger" onClick={() => setRfqCreating({ ...rfqCreating, lines: rfqCreating.lines.filter((_, i) => i !== idx) })}>✕</button></td>
+                  </tr>
+                ))}
+                {rfqCreating.lines.length === 0 && <tr><td colSpan={6} className="muted" style={{ padding: 12, textAlign: 'center' }}>No lines — add one below.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+          <button className="btn small secondary mt" onClick={() => setRfqCreating({ ...rfqCreating, lines: [...rfqCreating.lines, { item_id: items[0]?.id ?? '', qty_requested: 1, target_price: 0, lead_time_days: 0, vendor_part_number: '', note: '' }] })}>+ Add line</button>
+        </Modal>
+      )}
+
+      {rfqView && (
+        <Modal title={`${rfqView.rfq_number} — ${rfqView.vendor_name}`} onClose={() => { setRfqView(null); setFormError('') }} size="wide"
+          footer={<>
+            <button className="btn secondary" disabled={rfqBusy || rfqView.status === 'closed'} onClick={emailRFQ}>{rfqBusy ? 'Working…' : 'Email to vendor'}</button>
+            <button className="btn secondary" disabled={rfqBusy || rfqView.status === 'closed'} onClick={saveRFQ}>Save</button>
+            <button className="btn secondary" disabled={rfqBusy || rfqView.status === 'closed'} onClick={convertRFQ}>Convert to PO</button>
+            <button className="btn danger" disabled={rfqBusy || rfqView.status === 'closed'} onClick={closeRFQ}>Close RFQ</button>
+            <button className="btn" onClick={() => { setRfqView(null); setFormError('') }}>Done</button>
+          </>}>
+          {formError && <div className="error">{formError}</div>}
+          <div className="detail-grid">
+            <div><label>Status</label><span className={`badge ${rfqStatusBadge(rfqView.status)}`}>{rfqView.status}</span></div>
+            <div><label>Created</label>{new Date(rfqView.created_at).toLocaleString()}</div>
+            <div><label>Sent</label>{rfqView.sent_at ? new Date(rfqView.sent_at).toLocaleString() : '—'}</div>
+            <div><label>Responded</label>{rfqView.responded_at ? new Date(rfqView.responded_at).toLocaleString() : '—'}</div>
+            <div><label>Respond by</label><input type="date" value={rfqView.due_date || ''} disabled={rfqView.status === 'closed'} onChange={(e) => setRfqView({ ...rfqView, due_date: e.target.value })} /></div>
+            <div><label>Vendor</label>
+              <select value={rfqView.vendor_id} disabled={rfqView.status === 'closed'} onChange={(e) => setRfqView({ ...rfqView, vendor_id: Number(e.target.value) })}>
+                {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+              </select>
+            </div>
+            <div style={{ gridColumn: '1 / -1' }}><label>Note</label><input style={{ width: '100%' }} value={rfqView.note || ''} disabled={rfqView.status === 'closed'} onChange={(e) => setRfqView({ ...rfqView, note: e.target.value })} /></div>
+          </div>
+          <p className="muted" style={{ marginBottom: 4 }}>Enter the vendor's quoted price and lead time against each line. A line only becomes part of a PO once it has a quoted price above zero.</p>
+          <div style={{ overflow: 'auto' }}>
+            <table>
+              <thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Target</th><th className="num">Quoted price</th><th className="num">Lead days</th><th>Vendor part #</th><th className="num">Ext. cost</th></tr></thead>
+              <tbody>
+                {rfqView.lines.map((l, idx) => (
+                  <tr key={l.id}>
+                    <td>{l.sku} — {l.item_name}</td>
+                    <td className="num">{l.qty_requested}</td>
+                    <td className="num">{money(l.target_price)}</td>
+                    <td className="num"><input type="number" min="0" step="0.01" style={{ width: 100 }} value={l.quoted_price ?? ''} placeholder="—" disabled={rfqView.status === 'closed'} onChange={(e) => setRfqLine(idx, { quoted_price: e.target.value })} /></td>
+                    <td className="num"><input type="number" min="0" step="1" style={{ width: 80 }} value={l.lead_time_days ?? 0} disabled={rfqView.status === 'closed'} onChange={(e) => setRfqLine(idx, { lead_time_days: e.target.value })} /></td>
+                    <td><input style={{ width: 140 }} value={l.vendor_part_number || ''} disabled={rfqView.status === 'closed'} onChange={(e) => setRfqLine(idx, { vendor_part_number: e.target.value })} /></td>
+                    <td className="num">{money(Number(l.qty_requested || 0) * Number(l.quoted_price || 0))}</td>
+                  </tr>
+                ))}
+                {rfqView.lines.length === 0 && <tr><td colSpan={7} className="muted" style={{ padding: 12, textAlign: 'center' }}>No lines on this request.</td></tr>}
+              </tbody>
+              <tfoot>
+                <tr><td colSpan={6} style={{ textAlign: 'right', fontWeight: 700 }}>Quoted total</td>
+                  <td className="num" style={{ fontWeight: 700 }}>{money(rfqView.lines.reduce((a, l) => a + Number(l.qty_requested || 0) * Number(l.quoted_price || 0), 0))}</td></tr>
+              </tfoot>
+            </table>
+          </div>
+        </Modal>
+      )}
+
+    {creating && (
         <Modal title="New purchase order" onClose={() => setCreating(false)}
           footer={<><button className="btn secondary" onClick={() => setCreating(false)}>Cancel</button>
             <button className="btn" onClick={submitPO}>Create PO</button></>}>
@@ -365,6 +746,7 @@ export default function Purchasing({ onNavigate }) {
               {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
             </select>
           </div>
+          <div className="form-row"><label>Job #</label><input style={{ width: '100%' }} value={creating.job_number} onChange={(e) => setCreating({ ...creating, job_number: e.target.value })} placeholder="Job or work order number" /></div>
           <div className="form-grid">
             <div><label>Required by</label><input type="date" style={{ width: '100%' }} value={creating.required_date} onChange={(e) => setCreating({ ...creating, required_date: e.target.value })} /></div>
             <div><label>Promised date</label><input type="date" style={{ width: '100%' }} value={creating.promised_date} onChange={(e) => setCreating({ ...creating, promised_date: e.target.value })} /></div>
@@ -392,7 +774,7 @@ export default function Purchasing({ onNavigate }) {
       )}
 
       {viewingPO && (
-        <Modal title={`${viewingPO.po_number} — ${viewingPO.vendor_name}`} onClose={() => setViewingPO(null)}
+        <Modal title={`${viewingPO.po_number}${viewingPO.job_number ? ` · Job ${viewingPO.job_number}` : ''} — ${viewingPO.vendor_name}`} onClose={() => setViewingPO(null)}
           size={showPdf || poMode === 'edit' ? 'wide' : 'default'}
           footer={poMode === 'edit' ? <>
             <button className="btn secondary" onClick={discardPOEdit}>Discard changes</button>
@@ -401,7 +783,9 @@ export default function Purchasing({ onNavigate }) {
             <button className="btn secondary" onClick={() => setShowPdf((v) => !v)}>{showPdf ? 'Hide PDF' : 'View PDF'}</button>
             <a className="btn secondary" href={`/api/purchase-orders/${viewingPO.id}/pdf?download=1`}>Download PDF</a>
             <button className="btn secondary" disabled={emailing} onClick={emailPurchaseOrder}>{emailing ? 'Sending…' : 'Email to vendor'}</button>
-            <button className="btn secondary" onClick={() => setPoMode('edit')}>Edit PO</button>
+            <button className="btn secondary" disabled={!!draftCO || viewingPO.status === 'cancelled'}
+              title={draftCO ? 'Approve or discard the draft change order first' : ''}
+              onClick={() => setPoMode('edit')}>Edit PO</button>
             <button className="btn" onClick={() => setViewingPO(null)}>Close</button>
           </>}>
           {showPdf ? (
@@ -418,6 +802,7 @@ export default function Purchasing({ onNavigate }) {
                 {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
               </select>
             </div>
+            <div><label>Job #</label><input style={{ width: '100%' }} value={poEdit?.job_number ?? ''} onChange={(e) => setPoEdit({ ...poEdit, job_number: e.target.value })} placeholder="Job or work order number" /></div>
             <div><label>Required by</label><input type="date" style={{ width: '100%' }} value={poEdit?.required_date ?? ''} onChange={(e) => setPoEdit({ ...poEdit, required_date: e.target.value })} /></div>
             <div><label>Promised date</label><input type="date" style={{ width: '100%' }} value={poEdit?.promised_date ?? ''} onChange={(e) => setPoEdit({ ...poEdit, promised_date: e.target.value })} /></div>
             <div><label>Terms</label>
@@ -471,6 +856,7 @@ export default function Purchasing({ onNavigate }) {
           <div className="detail-grid">
             <div><label>Status</label><span className={`badge ${statusBadge(viewingPO.status)}`}>{viewingPO.status}</span></div>
             <div><label>Created</label>{new Date(viewingPO.created_at).toLocaleString()}</div>
+            <div><label>Job #</label>{viewingPO.job_number || '—'}</div>
             <div><label>Required by</label>{viewingPO.required_date || '—'}</div>
             <div><label>Promised</label>{viewingPO.promised_date || '—'}</div>
             <div><label>Terms</label>{viewingPO.terms}</div>
@@ -516,8 +902,102 @@ export default function Purchasing({ onNavigate }) {
               <p className="muted">No edits yet — this matches the original version.</p>
             )}
           </div>
+          <div className="panel revisions mt">
+            <div className="panel-head">
+              <h2>Change orders</h2>
+              <button className="btn small" disabled={!!draftCO || viewingPO.status === 'cancelled'}
+                title={draftCO ? 'Approve or discard the draft change order first' : ''}
+                onClick={openChangeOrder}>New change order</button>
+            </div>
+            {viewingPO.change_orders?.length ? (
+              <ul className="revisions-list">
+                {viewingPO.change_orders.map((co) => (
+                  <li key={co.id}>
+                    <span className="rev-time">{new Date(co.created_at).toLocaleString()}</span>
+                    <span className="rev-summary">
+                      <strong>{co.change_number}</strong>{' '}
+                      <span className={`badge ${coBadge(co.status)}`}>{co.status}</span>
+                      {' — '}{co.reason || 'No reason given'}<br />
+                      <span className="muted">
+                        {co.lines.map((l) => `${l.sku}: ${l.qty_before} → ${l.qty_after} @ ${money(l.cost_before)} → ${money(l.cost_after)}`).join('; ')}
+                      </span><br />
+                      Net change: <strong>{signedMoney(co.total_delta)}</strong>
+                      {co.note ? ` · ${co.note}` : ''}
+                      {co.decided_at ? ` · decided ${new Date(co.decided_at).toLocaleString()}` : ''}
+                    </span>
+                    {co.status === 'draft' && (
+                      <span className="co-actions">
+                        <button className="btn small" onClick={() => actChangeOrder(co, 'approve')}>Approve &amp; apply</button>
+                        <button className="btn small secondary" onClick={() => actChangeOrder(co, 'reject')}>Reject</button>
+                        <button className="btn small danger" onClick={() => actChangeOrder(co, 'delete')}>Discard</button>
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">No change orders yet. Create one to record a formal amendment to this PO.</p>
+            )}
+          </div>
           </>
         )}
+        </Modal>
+      )}
+
+      {coCreating && viewingPO && (
+        <Modal title={`New change order — ${viewingPO.po_number}`} onClose={() => setCoCreating(null)} size="wide"
+          footer={<> 
+            <button className="btn secondary" onClick={() => setCoCreating(null)}>Cancel</button>
+            <button className="btn" disabled={coBusy} onClick={submitChangeOrder}>{coBusy ? 'Saving…' : 'Create change order'}</button>
+          </>}>
+          {formError && <div className="error">{formError}</div>}
+          <div className="notice amber-notice">This is saved as a draft. The PO is not changed until you choose <strong>Approve &amp; apply</strong> on the PO detail.</div>
+          <div className="detail-grid">
+            <div style={{ gridColumn: '1 / -1' }}><label>Reason *</label>
+              <input style={{ width: '100%' }} value={coCreating.reason}
+                onChange={(e) => setCoCreating({ ...coCreating, reason: e.target.value })}
+                placeholder="e.g. Customer requested extra units; vendor price increase" />
+            </div>
+            <div style={{ gridColumn: '1 / -1' }}><label>Note</label>
+              <input style={{ width: '100%' }} value={coCreating.note}
+                onChange={(e) => setCoCreating({ ...coCreating, note: e.target.value })}
+                placeholder="Reference, approval contact…" />
+            </div>
+          </div>
+          <label className="mt">Lines — enter the resulting quantity and unit cost</label>
+          <div style={{ overflow: 'auto' }}>
+            <table>
+              <thead><tr><th>Part</th><th className="num">PO qty</th><th className="num">New qty</th><th className="num">PO cost</th><th className="num">New cost</th><th className="num">Line Δ</th><th></th></tr></thead>
+              <tbody>
+                {coCreating.lines.map((l) => (
+                  <tr key={l.key}>
+                    <td>
+                      <select value={l.item_id} onChange={(e) => {
+                        const it = items.find((i) => i.id === Number(e.target.value))
+                        setCoLine(l.key, {
+                          item_id: e.target.value, sku: it?.sku ?? '', item_name: it?.name ?? '',
+                          cost_after: catalogCost(viewingPO.vendor_id, it?.id) ?? l.cost_after ?? it?.unit_cost ?? 0,
+                        })
+                      }}>
+                        {items.map((i) => <option key={i.id} value={i.id}>{i.sku} — {i.name}</option>)}
+                      </select>
+                    </td>
+                    <td className="num">{l.qty_before}</td>
+                    <td className="num"><input type="number" min="0" step="any" style={{ width: 70 }} value={l.qty_after}
+                      onChange={(e) => setCoLine(l.key, { qty_after: e.target.value })} /></td>
+                    <td className="num">{money(l.cost_before)}</td>
+                    <td className="num"><input type="number" min="0" step="0.01" style={{ width: 90 }} value={l.cost_after}
+                      onChange={(e) => setCoLine(l.key, { cost_after: e.target.value })} /></td>
+                    <td className="num">{signedMoney(Number(l.qty_after || 0) * Number(l.cost_after || 0) - Number(l.qty_before || 0) * Number(l.cost_before || 0))}</td>
+                    <td><button className="btn small danger" title="Remove line"
+                      onClick={() => setCoCreating({ ...coCreating, lines: coCreating.lines.filter((x) => x.key !== l.key) })}>✕</button></td>
+                  </tr>
+                ))}
+                {coCreating.lines.length === 0 && <tr><td colSpan={7} className="muted" style={{ padding: 12, textAlign: 'center' }}>No lines — add one below.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+          <button className="btn small secondary mt" onClick={addCoLine}>+ Add line</button>
         </Modal>
       )}
 

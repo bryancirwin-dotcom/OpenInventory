@@ -385,7 +385,7 @@ case "$BIND" in
   *)
     log ""
     log "  ⚠  WARNING: binding to '${BIND}' exposes OpenInventory to everyone who can"
-    log "  ⚠  reach this machine on the network. OpenInventory v0.1.0 has NO login screen."
+    log "  ⚠  reach this machine on the network. OpenInventory v0.5.1 has NO login screen."
     log "  ⚠  Anyone on the network will be able to view and edit your inventory."
     if [ "$ASSUME_YES" = "1" ] && [ -n "${BIND}" ]; then
       log "  --yes with explicit --bind: proceeding (you asked for it)."
@@ -695,7 +695,7 @@ $( [ "$PASS_GENERATED" = "1" ] && printf '  Admin password: %s   ← shown ONCE,
   Mode:           $( [ "$MODE" = upgrade ] && echo 'upgraded in place — your data was preserved' || echo 'fresh install' )
 
   Notes
-  • OpenInventory v0.1.0 has no login screen. The bind address above decides
+  • OpenInventory v0.5.1 has no login screen. The bind address above decides
     who can reach it. Keep 127.0.0.1 unless you know what you are doing.
   • SMTP + Shopify settings: open http://localhost:${PORT} → Settings in the sidebar.
   • Update:     git pull (or re-download a source archive), then re-run this installer —

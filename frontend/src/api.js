@@ -31,6 +31,7 @@ export const api = {
     for (const [k, v] of Object.entries(params)) if (v) qs.set(k, v)
     return request(`/items/suggest-sku?${qs.toString()}`)
   },
+  suggestBarcode: () => request('/items/suggest-barcode'),
   listCategories: () => request('/items/categories'),
   createItem: (item) => request('/items', { method: 'POST', body: item }),
   updateItem: (id, item) => request(`/items/${id}`, { method: 'PUT', body: item }),
@@ -126,7 +127,14 @@ export const api = {
     const fd = new FormData()
     fd.append('file', file)
     return fetch('/api/settings/backup/restore-upload', { method: 'POST', body: fd }).then(async (res) => {
-      if (!res.ok) { let detail = res.statusText; try { detail = (await res.json()).detail ?? detail } catch {} throw new Error(typeof detail === 'string' ? detail : detail) }
+      if (!res.ok) {
+        let detail = res.statusText
+        try {
+          const data = await res.json()
+          detail = data.detail ?? data.message ?? JSON.stringify(data)
+        } catch { /* non-JSON */ }
+        throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail))
+      }
       return res.json()
     })
   },
@@ -154,6 +162,18 @@ export const api = {
   updatePO: (id, body) => request(`/purchase-orders/${id}`, { method: 'PUT', body }),
   emailPO: (id) => request(`/purchase-orders/${id}/email`, { method: 'POST' }),
   createPO: (po) => request('/purchase-orders', { method: 'POST', body: po }),
+  listPOChangeOrders: (id) => request(`/purchase-orders/${id}/change-orders`),
+  createPOChangeOrder: (id, body) => request(`/purchase-orders/${id}/change-orders`, { method: 'POST', body }),
+  approvePOChangeOrder: (id, coId) => request(`/purchase-orders/${id}/change-orders/${coId}/approve`, { method: 'POST' }),
+  rejectPOChangeOrder: (id, coId) => request(`/purchase-orders/${id}/change-orders/${coId}/reject`, { method: 'POST' }),
+  deletePOChangeOrder: (id, coId) => request(`/purchase-orders/${id}/change-orders/${coId}`, { method: 'DELETE' }),
+  listRFQs: (status = '') => request(`/quote-requests${status ? `?status=${encodeURIComponent(status)}` : ''}`),
+  getRFQ: (id) => request(`/quote-requests/${id}`),
+  createRFQ: (rfq) => request('/quote-requests', { method: 'POST', body: rfq }),
+  updateRFQ: (id, body) => request(`/quote-requests/${id}`, { method: 'PUT', body }),
+  sendRFQ: (id) => request(`/quote-requests/${id}/send`, { method: 'POST' }),
+  closeRFQ: (id) => request(`/quote-requests/${id}/close`, { method: 'POST' }),
+  convertRFQ: (id) => request(`/quote-requests/${id}/convert-to-po`, { method: 'POST' }),
   receivePO: (id, warehouseId, receipts) =>
     request(`/purchase-orders/${id}/receive`, { method: 'POST', body: receipts ? { warehouse_id: warehouseId, receipts } : { warehouse_id: warehouseId } }),
   cancelPO: (id) => request(`/purchase-orders/${id}/cancel`, { method: 'POST' }),

@@ -233,6 +233,10 @@ label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 3px
 .revisions-list li:last-child { border-bottom: none; }
 .rev-time { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 150px; }
 .rev-summary { color: var(--text); }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.panel-head h2 { margin-bottom: 0; }
+.co-actions { display: inline-flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+.rev-summary .muted { font-size: 12px; }
 
 /* ---------- Shopify imports: color-coded vendor tabs ---------- */
 .shop-tabs-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: #fff; position: sticky; top: 0; z-index: 2; }

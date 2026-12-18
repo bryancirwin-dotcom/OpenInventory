@@ -26,7 +26,12 @@ class Item(Base):
     photo = Column(LargeBinary, nullable=True)
     source = Column(String, default="manual")        # manual | shopify | ...
     source_vendor = Column(String, default="")      # e.g. "Tembo Wholesale"
+    primary_vendor_id = Column(Integer, ForeignKey("vendors.id"), nullable=True)
+    secondary_vendor_id = Column(Integer, ForeignKey("vendors.id"), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+    primary_vendor = relationship("Vendor", foreign_keys=[primary_vendor_id])
+    secondary_vendor = relationship("Vendor", foreign_keys=[secondary_vendor_id])
 
     stock = relationship("StockBalance", back_populates="item", cascade="all, delete-orphan")
     transactions = relationship("StockTransaction", back_populates="item")
@@ -122,6 +127,7 @@ class PurchaseOrder(Base):
     __tablename__ = "purchase_orders"
     id = Column(Integer, primary_key=True, index=True)
     po_number = Column(String, unique=True, nullable=False, index=True)
+    job_number = Column(String, default="", index=True)
     vendor_id = Column(Integer, ForeignKey("vendors.id"), nullable=False)
     status = Column(String, default="draft")  # draft | ordered | received | cancelled
     note = Column(Text, default="")
@@ -129,11 +135,14 @@ class PurchaseOrder(Base):
     required_date = Column(String, default="")   # ISO YYYY-MM-DD
     promised_date = Column(String, default="")  # ISO YYYY-MM-DD
     created_at = Column(DateTime, default=datetime.utcnow)
+    co_seq = Column(Integer, default=0)  # never-reused change-order counter
 
     vendor = relationship("Vendor")
     lines = relationship("PurchaseOrderLine", back_populates="po", cascade="all, delete-orphan")
     revisions = relationship("PurchaseOrderRevision", back_populates="po",
                              cascade="all, delete-orphan", order_by="PurchaseOrderRevision.changed_at.desc()")
+    change_orders = relationship("PurchaseOrderChangeOrder", back_populates="po",
+                                 cascade="all, delete-orphan", order_by="PurchaseOrderChangeOrder.id.desc()")
 
 
 class PurchaseOrderRevision(Base):
@@ -156,6 +165,75 @@ class PurchaseOrderLine(Base):
     unit_cost = Column(Float, default=0.0)
 
     po = relationship("PurchaseOrder", back_populates="lines")
+    item = relationship("Item")
+
+
+class PurchaseOrderChangeOrder(Base):
+    """A formal, numbered amendment to a purchase order (draft → approved/rejected)."""
+    __tablename__ = "purchase_order_change_orders"
+    id = Column(Integer, primary_key=True, index=True)
+    po_id = Column(Integer, ForeignKey("purchase_orders.id", ondelete="CASCADE"), nullable=False, index=True)
+    change_number = Column(String, nullable=False, default="", index=True)
+    reason = Column(Text, default="")
+    note = Column(Text, default="")
+    status = Column(String, default="draft")  # draft | approved | rejected
+    total_before = Column(Float, default=0.0)
+    total_after = Column(Float, default=0.0)
+    total_delta = Column(Float, default=0.0)
+    lines_snapshot = Column(Text, default="")  # PO line state when the draft was created
+    created_at = Column(DateTime, default=datetime.utcnow)
+    decided_at = Column(DateTime, nullable=True)
+
+    po = relationship("PurchaseOrder", back_populates="change_orders")
+    lines = relationship("PurchaseOrderChangeOrderLine", back_populates="co",
+                         cascade="all, delete-orphan")
+
+
+class PurchaseOrderChangeOrderLine(Base):
+    """One proposed resulting line on a change order, with before/after values."""
+    __tablename__ = "purchase_order_change_order_lines"
+    id = Column(Integer, primary_key=True)
+    co_id = Column(Integer, ForeignKey("purchase_order_change_orders.id", ondelete="CASCADE"), nullable=False)
+    item_id = Column(Integer, ForeignKey("items.id"), nullable=False)
+    action = Column(String, default="update")  # added | updated | removed
+    qty_before = Column(Float, default=0.0)
+    qty_after = Column(Float, default=0.0)
+    cost_before = Column(Float, default=0.0)
+    cost_after = Column(Float, default=0.0)
+
+    co = relationship("PurchaseOrderChangeOrder", back_populates="lines")
+    item = relationship("Item")
+
+
+class QuoteRequest(Base):
+    __tablename__ = "quote_requests"
+    id = Column(Integer, primary_key=True, index=True)
+    rfq_number = Column(String, unique=True, nullable=False, index=True)
+    vendor_id = Column(Integer, ForeignKey("vendors.id"), nullable=False)
+    status = Column(String, default="draft")  # draft | sent | received | closed | cancelled
+    note = Column(Text, default="")
+    due_date = Column(String, default="")  # ISO YYYY-MM-DD
+    created_at = Column(DateTime, default=datetime.utcnow)
+    sent_at = Column(DateTime, nullable=True)
+    responded_at = Column(DateTime, nullable=True)
+
+    vendor = relationship("Vendor")
+    lines = relationship("QuoteRequestLine", back_populates="rfq", cascade="all, delete-orphan")
+
+
+class QuoteRequestLine(Base):
+    __tablename__ = "quote_request_lines"
+    id = Column(Integer, primary_key=True)
+    rfq_id = Column(Integer, ForeignKey("quote_requests.id", ondelete="CASCADE"), nullable=False)
+    item_id = Column(Integer, ForeignKey("items.id"), nullable=False)
+    qty_requested = Column(Float, nullable=False)
+    target_price = Column(Float, default=0.0)
+    quoted_price = Column(Float, nullable=True)
+    lead_time_days = Column(Integer, default=0)
+    vendor_part_number = Column(String, default="")
+    note = Column(String, default="")
+
+    rfq = relationship("QuoteRequest", back_populates="lines")
     item = relationship("Item")
 
 

@@ -7,6 +7,7 @@ import { useSortable, SortTh } from '../components/sortable.jsx'
 const emptyItem = {
   sku: '', name: '', description: '', item_type: 'stock', category: '', unit: 'ea',
   barcode: '', unit_cost: 0, unit_price: 0, reorder_level: 0, max_qty: 0, is_active: true, superseded_by: null,
+  source_vendor: '', primary_vendor_id: null, secondary_vendor_id: null,
 }
 
 export default function Items({ onNavigate, param }) {
@@ -41,6 +42,13 @@ export default function Items({ onNavigate, param }) {
   const [photoBusy, setPhotoBusy] = useState(false)
   const [photoError, setPhotoError] = useState('')
   const [photoUrl, setPhotoUrl] = useState('')
+  const [vendors, setVendors] = useState([])
+  const [vendorDialog, setVendorDialog] = useState(null) // {target, name, contact, email, phone, address}
+  const [vendorError, setVendorError] = useState('')
+
+  useEffect(() => {
+    api.listVendors().then(setVendors).catch(() => {})
+  }, [])
 
   useEffect(() => {
     if (editing) api.listItems('', true).then(setAllItems).catch(() => {})
@@ -161,6 +169,62 @@ export default function Items({ onNavigate, param }) {
     await refresh()
   }
 
+  async function generateBarcode() {
+    setFormError('')
+    try {
+      const d = await api.suggestBarcode()
+      setEditing((cur) => cur ? { ...cur, barcode: d.barcode } : cur)
+    } catch (e) {
+      setFormError(e.message)
+    }
+  }
+
+  function openNewVendor(target) {
+    setVendorError('')
+    const seedName = target === 'primary' ? (editing?.source_vendor || '') : ''
+    setVendorDialog({ target, name: seedName, contact: '', email: '', phone: '', address: '' })
+  }
+
+  function pickVendor(target, raw) {
+    if (raw === '__new__') { openNewVendor(target); return }
+    const id = raw ? Number(raw) : null
+    const vendor = id ? vendors.find((v) => v.id === id) : null
+    setEditing((cur) => cur ? {
+      ...cur,
+      [`${target}_vendor_id`]: id,
+      ...(target === 'primary' ? { source_vendor: vendor?.name || '' } : {}),
+    } : cur)
+  }
+
+  async function submitVendor() {
+    if (!vendorDialog) return
+    const name = vendorDialog.name.trim()
+    if (!name) { setVendorError('Vendor name is required'); return }
+    setVendorError('')
+    try {
+      const v = await api.createVendor({
+        name,
+        contact: vendorDialog.contact,
+        email: vendorDialog.email,
+        phone: vendorDialog.phone,
+        address: vendorDialog.address,
+      })
+      setVendors((cur) => {
+        const next = cur.filter((x) => x.id !== v.id)
+        next.push(v)
+        return next.sort((a, b) => a.name.localeCompare(b.name))
+      })
+      setEditing((cur) => cur ? {
+        ...cur,
+        [`${vendorDialog.target}_vendor_id`]: v.id,
+        ...(vendorDialog.target === 'primary' ? { source_vendor: v.name } : {}),
+      } : cur)
+      setVendorDialog(null)
+    } catch (e) {
+      setVendorError(e.message)
+    }
+  }
+
   return (
     <div>
       <h1>Items</h1>
@@ -184,6 +248,7 @@ export default function Items({ onNavigate, param }) {
               <SortTh label="Name" col="name" sort={sort} />
               <SortTh label="Type" col="item_type" sort={sort} />
               <SortTh label="Category" col="category" sort={sort} />
+              <SortTh label="Vendor / supplier" col="vendor_name" sort={sort} />
               <SortTh label="Unit" col="unit" sort={sort} />
               <SortTh label="Barcode" col="barcode" sort={sort} />
               <SortTh label="On hand" col="total_qty" sort={sort} align="right" />
@@ -203,6 +268,7 @@ export default function Items({ onNavigate, param }) {
                 <td>{i.name}</td>
                 <td><span className="badge gray">{i.item_type}</span></td>
                 <td>{i.category}</td>
+                <td>{i.vendor_name || <span className="muted">—</span>}</td>
                 <td>{i.unit}</td>
                 <td>{i.barcode}</td>
                 <td className="num">{i.total_qty}</td>
@@ -215,7 +281,7 @@ export default function Items({ onNavigate, param }) {
               </tr>
             ))}
             {!loading && items.length === 0 && (
-              <tr><td colSpan={10} className="muted" style={{ padding: 20, textAlign: 'center' }}>No items match.</td></tr>
+              <tr><td colSpan={11} className="muted" style={{ padding: 20, textAlign: 'center' }}>No items match.</td></tr>
             )}
           </tbody>
         </table>
@@ -348,7 +414,40 @@ export default function Items({ onNavigate, param }) {
             </div>
             <div><label>Category</label><input value={editing.category} onChange={(e) => setEditing({ ...editing, category: e.target.value })} /></div>
             <div><label>Unit</label><input value={editing.unit} onChange={(e) => setEditing({ ...editing, unit: e.target.value })} /></div>
-            <div><label>Barcode</label><input value={editing.barcode} onChange={(e) => setEditing({ ...editing, barcode: e.target.value })} /></div>
+            <div>
+              <label>Barcode</label>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input style={{ flex: 1 }} value={editing.barcode || ''} onChange={(e) => setEditing({ ...editing, barcode: e.target.value })} placeholder="Auto-generated if left blank" />
+                <button type="button" className="btn small secondary" onClick={generateBarcode}>Generate</button>
+              </div>
+              <p className="muted" style={{ fontSize: 12, margin: '4px 0 0' }}>
+                An internal EAN-13 barcode is created automatically when this is left blank.
+              </p>
+            </div>
+            <div>
+              <label>Primary vendor / supplier</label>
+              <select style={{ width: '100%' }} value={editing.primary_vendor_id ?? ''} onChange={(e) => pickVendor('primary', e.target.value)}>
+                <option value="">— None —</option>
+                {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                <option value="__new__">＋ Add new vendor…</option>
+              </select>
+              {!editing.primary_vendor_id && editing.source_vendor && (
+                <p className="muted" style={{ fontSize: 12, margin: '4px 0 0' }}>
+                  Current text: {editing.source_vendor}. Pick “＋ Add new vendor…” to add it to the vendor list.
+                </p>
+              )}
+            </div>
+            <div>
+              <label>Secondary / backup vendor</label>
+              <select style={{ width: '100%' }} value={editing.secondary_vendor_id ?? ''} onChange={(e) => pickVendor('secondary', e.target.value)}>
+                <option value="">— None —</option>
+                {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                <option value="__new__">＋ Add new vendor…</option>
+              </select>
+              <p className="muted" style={{ fontSize: 12, margin: '4px 0 0' }}>
+                Optional backup supplier used when the primary cannot supply.
+              </p>
+            </div>
             <div><label>Unit cost ($)</label><input type="number" step="0.01" min="0" value={editing.unit_cost} onChange={(e) => setEditing({ ...editing, unit_cost: e.target.value })} /></div>
             <div><label>Unit price ($)</label><input type="number" step="0.01" min="0" value={editing.unit_price} onChange={(e) => setEditing({ ...editing, unit_price: e.target.value })} /></div>
             <div><label>Reorder level</label><input type="number" step="1" min="0" value={editing.reorder_level} onChange={(e) => setEditing({ ...editing, reorder_level: e.target.value })} /></div>
@@ -364,6 +463,24 @@ export default function Items({ onNavigate, param }) {
             </div>
           </div>
           <div className="form-row"><label>Description</label><textarea rows={2} style={{ width: '100%' }} value={editing.description} onChange={(e) => setEditing({ ...editing, description: e.target.value })} /></div>
+        </Modal>
+      )}
+
+      {vendorDialog && (
+        <Modal title="New vendor" onClose={() => setVendorDialog(null)}
+          footer={<>
+            <button className="btn secondary" onClick={() => setVendorDialog(null)}>Cancel</button>
+            <button className="btn" onClick={submitVendor}>Create vendor</button>
+          </>}>
+          {vendorError && <div className="error">{vendorError}</div>}
+          <p className="muted" style={{ marginTop: 0 }}>Add a supplier to your vendor list and select it for this item.</p>
+          <div className="form-grid">
+            <div style={{ gridColumn: '1 / -1' }}><label>Name *</label><input style={{ width: '100%' }} value={vendorDialog.name} onChange={(e) => setVendorDialog({ ...vendorDialog, name: e.target.value })} autoFocus /></div>
+            <div><label>Contact</label><input value={vendorDialog.contact} onChange={(e) => setVendorDialog({ ...vendorDialog, contact: e.target.value })} /></div>
+            <div><label>Email</label><input value={vendorDialog.email} onChange={(e) => setVendorDialog({ ...vendorDialog, email: e.target.value })} /></div>
+            <div><label>Phone</label><input value={vendorDialog.phone} onChange={(e) => setVendorDialog({ ...vendorDialog, phone: e.target.value })} /></div>
+            <div style={{ gridColumn: '1 / -1' }}><label>Address</label><input style={{ width: '100%' }} value={vendorDialog.address} onChange={(e) => setVendorDialog({ ...vendorDialog, address: e.target.value })} /></div>
+          </div>
         </Modal>
       )}
     </div>

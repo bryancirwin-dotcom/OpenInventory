@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from ..database import get_db
 from .. import models, schemas
@@ -13,7 +14,17 @@ def list_vendors(db: Session = Depends(get_db)):
 
 @router.post("/vendors", response_model=schemas.VendorOut, status_code=201)
 def create_vendor(payload: schemas.VendorIn, db: Session = Depends(get_db)):
-    v = models.Vendor(**payload.model_dump())
+    name = (payload.name or "").strip()
+    if not name:
+        raise HTTPException(400, "Vendor name is required")
+    existing = (db.query(models.Vendor)
+                .filter(func.lower(models.Vendor.name) == name.lower())
+                .first())
+    if existing:
+        return existing
+    body = payload.model_dump()
+    body["name"] = name
+    v = models.Vendor(**body)
     db.add(v)
     db.commit()
     db.refresh(v)
@@ -24,7 +35,6 @@ def create_vendor(payload: schemas.VendorIn, db: Session = Depends(get_db)):
 def update_vendor(vendor_id: int, payload: schemas.VendorIn, db: Session = Depends(get_db)):
     v = db.query(models.Vendor).get(vendor_id)
     if not v:
-        from fastapi import HTTPException
         raise HTTPException(404, "Vendor not found")
     for k, val in payload.model_dump().items():
         setattr(v, k, val)
@@ -37,6 +47,13 @@ def update_vendor(vendor_id: int, payload: schemas.VendorIn, db: Session = Depen
 def delete_vendor(vendor_id: int, db: Session = Depends(get_db)):
     v = db.query(models.Vendor).get(vendor_id)
     if v:
+        # Keep items consistent when their supplier is deleted.
+        (db.query(models.Item)
+         .filter(models.Item.primary_vendor_id == vendor_id)
+         .update({models.Item.primary_vendor_id: None}, synchronize_session=False))
+        (db.query(models.Item)
+         .filter(models.Item.secondary_vendor_id == vendor_id)
+         .update({models.Item.secondary_vendor_id: None}, synchronize_session=False))
         db.delete(v)
         db.commit()
 

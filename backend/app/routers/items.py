@@ -4,12 +4,46 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 from ..database import get_db
 from .. import models, schemas
-from ..services import total_qty
+from ..services import total_qty, generate_barcode
 
 router = APIRouter(prefix="/api/items", tags=["items"])
 
 
-def item_out(db: Session, item: models.Item) -> schemas.ItemOut:
+def _preferred_vendor_names(db: Session, item_ids=None) -> dict[int, str]:
+    """Map item id -> preferred vendor name (falling back to its first catalog vendor)."""
+    q = db.query(models.VendorPart.item_id, models.Vendor.name, models.VendorPart.is_preferred)
+    q = q.join(models.Vendor, models.Vendor.id == models.VendorPart.vendor_id)
+    if item_ids is not None:
+        if not item_ids:
+            return {}
+        q = q.filter(models.VendorPart.item_id.in_(item_ids))
+    names: dict[int, str] = {}
+    for item_id, vendor_name, preferred in q.all():
+        if item_id not in names or preferred:
+            names[item_id] = vendor_name
+    return names
+
+
+def _vendor_lookup(db: Session, ids=None) -> dict[int, str]:
+    """Map vendor id -> vendor name (all vendors when ids is None)."""
+    q = db.query(models.Vendor.id, models.Vendor.name)
+    if ids is not None:
+        if not ids:
+            return {}
+        q = q.filter(models.Vendor.id.in_(ids))
+    return {vid: name for vid, name in q.all()}
+
+
+def _check_vendor_id(db: Session, vendor_id):
+    if vendor_id is None:
+        return None
+    if not db.query(models.Vendor).get(vendor_id):
+        raise HTTPException(404, f"Vendor {vendor_id} not found")
+    return vendor_id
+
+
+def item_out(db: Session, item: models.Item, vendor_names: dict[int, str] | None = None,
+             vendor_lookup: dict[int, str] | None = None) -> schemas.ItemOut:
     out = schemas.ItemOut.model_validate(item)
     out.total_qty = total_qty(db, item.id)
     out.superseded_by_sku = None
@@ -19,6 +53,19 @@ def item_out(db: Session, item: models.Item) -> schemas.ItemOut:
     size = db.query(func.length(models.Item.photo)).filter(models.Item.id == item.id).scalar()
     out.photo_size = int(size or 0)
     out.has_photo = bool(size)
+    if vendor_lookup is None:
+        wanted = {i for i in (item.primary_vendor_id, item.secondary_vendor_id) if i}
+        vendor_lookup = _vendor_lookup(db, wanted)
+    out.primary_vendor_name = vendor_lookup.get(item.primary_vendor_id) if item.primary_vendor_id else None
+    out.secondary_vendor_name = vendor_lookup.get(item.secondary_vendor_id) if item.secondary_vendor_id else None
+    if out.primary_vendor_name:
+        out.vendor_name = out.primary_vendor_name
+    elif out.secondary_vendor_name:
+        out.vendor_name = out.secondary_vendor_name
+    else:
+        if vendor_names is None:
+            vendor_names = _preferred_vendor_names(db, [item.id])
+        out.vendor_name = (item.source_vendor or "").strip() or vendor_names.get(item.id) or ""
     return out
 
 
@@ -57,7 +104,10 @@ def list_items(search: str = Query(default=""), category: str = Query(default=""
                      (models.Item.barcode == search) | (models.Item.description.ilike(like)))
     if category:
         q = q.filter(models.Item.category == category)
-    return [item_out(db, i) for i in q.order_by(models.Item.sku).all()]
+    rows = q.order_by(models.Item.sku).all()
+    vendor_names = _preferred_vendor_names(db, [i.id for i in rows])
+    vendor_lookup = _vendor_lookup(db)
+    return [item_out(db, i, vendor_names, vendor_lookup) for i in rows]
 
 
 @router.get("/categories", response_model=list[str])
@@ -152,6 +202,12 @@ def delete_item_photo(item_id: int, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(item)
     return item_out(db, item)
+
+
+@router.get("/suggest-barcode", response_model=dict)
+def suggest_barcode(db: Session = Depends(get_db)):
+    """Preview the next internal EAN-13 barcode (the create endpoint assigns it when blank)."""
+    return {"barcode": generate_barcode(db)}
 
 
 @router.get("/suggest-sku", response_model=dict)
@@ -293,7 +349,11 @@ def item_detail(item_id: int, db: Session = Depends(get_db)):
 def create_item(payload: schemas.ItemIn, db: Session = Depends(get_db)):
     if db.query(models.Item).filter(models.Item.sku == payload.sku).first():
         raise HTTPException(400, f"SKU {payload.sku} already exists")
+    if not (payload.barcode or "").strip():
+        payload.barcode = generate_barcode(db)
     payload.superseded_by = check_supersession(db, None, payload.superseded_by)
+    _check_vendor_id(db, payload.primary_vendor_id)
+    _check_vendor_id(db, payload.secondary_vendor_id)
     item = models.Item(**payload.model_dump())
     db.add(item)
     db.commit()
@@ -310,6 +370,8 @@ def update_item(item_id: int, payload: schemas.ItemIn, db: Session = Depends(get
     if clash:
         raise HTTPException(400, f"SKU {payload.sku} already used by another item")
     payload.superseded_by = check_supersession(db, item_id, payload.superseded_by)
+    _check_vendor_id(db, payload.primary_vendor_id)
+    _check_vendor_id(db, payload.secondary_vendor_id)
     for k, v in payload.model_dump().items():
         setattr(item, k, v)
     db.commit()
@@ -337,6 +399,10 @@ def patch_item(item_id: int, payload: schemas.ItemPatchIn, db: Session = Depends
         data["superseded_by"] = None
     if "superseded_by" in data:
         data["superseded_by"] = check_supersession(db, item_id, data["superseded_by"])
+    if "primary_vendor_id" in data:
+        _check_vendor_id(db, data["primary_vendor_id"])
+    if "secondary_vendor_id" in data:
+        _check_vendor_id(db, data["secondary_vendor_id"])
     for k, v in data.items():
         setattr(item, k, v)
     db.commit()

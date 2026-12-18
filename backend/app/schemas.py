@@ -23,6 +23,9 @@ class ItemIn(BaseModel):
     is_active: bool = True
     superseded_by: Optional[int] = None
     trackable: bool = False
+    source_vendor: str = ""       # vendor / manufacturer / supplier name
+    primary_vendor_id: Optional[int] = None
+    secondary_vendor_id: Optional[int] = None
 
 
 class ItemPatchIn(BaseModel):
@@ -33,6 +36,9 @@ class ItemPatchIn(BaseModel):
     is_active: Optional[bool] = None
     superseded_by: Optional[int] = None  # -1 clears
     trackable: Optional[bool] = None
+    source_vendor: Optional[str] = None
+    primary_vendor_id: Optional[int] = None
+    secondary_vendor_id: Optional[int] = None
 
 
 class ItemOut(ItemIn):
@@ -43,7 +49,10 @@ class ItemOut(ItemIn):
     has_photo: bool = False
     photo_size: int = 0
     source: str = "manual"
-    source_vendor: str = ""
+    vendor_name: str = ""
+    primary_vendor_name: Optional[str] = None
+    secondary_vendor_name: Optional[str] = None
+
 
 
 class WarehouseIn(BaseModel):
@@ -164,6 +173,7 @@ class POLineIn(BaseModel):
 
 class POIn(BaseModel):
     vendor_id: int
+    job_number: str = ""
     note: str = ""
     terms: str = "Net 30"
     required_date: str = ""
@@ -172,6 +182,7 @@ class POIn(BaseModel):
 
 
 class POUpdateIn(BaseModel):
+    job_number: Optional[str] = None
     note: Optional[str] = None
     terms: Optional[str] = None
     required_date: Optional[str] = None
@@ -204,10 +215,53 @@ class PORevisionOut(BaseModel):
     summary: str
 
 
+class POChangeLineIn(BaseModel):
+    """Desired resulting qty/unit cost for an item on the PO."""
+    item_id: int
+    qty_after: float
+    cost_after: float
+
+
+class POChangeOrderIn(BaseModel):
+    reason: str
+    note: str = ""
+    lines: List[POChangeLineIn]
+
+
+class POChangeLineOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    item_id: int
+    sku: Optional[str] = None
+    item_name: Optional[str] = None
+    action: str
+    qty_before: float
+    qty_after: float
+    cost_before: float
+    cost_after: float
+
+
+class POChangeOrderOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    po_id: int
+    change_number: str
+    reason: str
+    note: str
+    status: str
+    total_before: float
+    total_after: float
+    total_delta: float
+    created_at: datetime
+    decided_at: Optional[datetime] = None
+    lines: List[POChangeLineOut] = []
+
+
 class POOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
     po_number: str
+    job_number: str = ""
     vendor_id: int
     vendor_name: Optional[str] = None
     status: str
@@ -219,6 +273,62 @@ class POOut(BaseModel):
     lines: List[POLineOut] = []
     total: float = 0.0
     revisions: List[PORevisionOut] = []
+    change_orders: List[POChangeOrderOut] = []
+
+
+class RFQLineIn(BaseModel):
+    item_id: int
+    qty_requested: float
+    target_price: float = 0.0
+    quoted_price: Optional[float] = None
+    lead_time_days: int = 0
+    vendor_part_number: str = ""
+    note: str = ""
+
+
+class RFQIn(BaseModel):
+    vendor_id: int
+    note: str = ""
+    due_date: str = ""
+    lines: List[RFQLineIn]
+
+
+class RFQUpdateIn(BaseModel):
+    vendor_id: Optional[int] = None
+    note: Optional[str] = None
+    due_date: Optional[str] = None
+    status: Optional[str] = None
+    lines: Optional[List[RFQLineIn]] = None
+
+
+class RFQLineOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    item_id: int
+    sku: Optional[str] = None
+    item_name: Optional[str] = None
+    unit: str = "ea"
+    qty_requested: float
+    target_price: float
+    quoted_price: Optional[float] = None
+    lead_time_days: int
+    vendor_part_number: str
+    note: str
+
+
+class RFQOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    rfq_number: str
+    vendor_id: int
+    vendor_name: Optional[str] = None
+    status: str
+    note: str
+    due_date: str = ""
+    created_at: datetime
+    sent_at: Optional[datetime] = None
+    responded_at: Optional[datetime] = None
+    lines: List[RFQLineOut] = []
 
 
 class SOLineIn(BaseModel):

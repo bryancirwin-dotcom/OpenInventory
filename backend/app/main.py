@@ -5,12 +5,25 @@ from fastapi.staticfiles import StaticFiles
 
 from .database import engine, Base, migrate, SessionLocal, DATABASE_URL
 from .routers import (
-    items, warehouses, stock, parties, purchasing, sales,
+    items, warehouses, stock, parties, purchasing, quotes, sales,
     manufacturing, production, dashboard, suggestions, mrp, vendor_parts, qbexport, reports_hub, shopify, settings, branding,
 )
 
 Base.metadata.create_all(bind=engine)
 migrate()
+# Give every item an internal EAN-13 barcode if it has none (idempotent)
+try:
+    from . import services
+    with SessionLocal() as db:
+        filled = services.backfill_barcodes(db)
+        if filled:
+            print(f"Assigned internal barcodes to {filled} item(s)")
+        linked = services.backfill_item_vendors(db)
+        if linked:
+            print(f"Linked {linked} item(s) to vendor records")
+except Exception:
+    import traceback
+    traceback.print_exc()
 # Optional daily backup on startup, if enabled in settings
 try:
     from . import settings_store
@@ -23,7 +36,7 @@ try:
     if db_path:
         with SessionLocal() as db:
             if settings_store.get_bool(db, "backup_on_start", True):
-                backup_dir = "/data/backups"
+                backup_dir = os.path.join(os.path.dirname(db_path), "backups")
                 today = datetime.now().strftime("%Y%m%d")
                 existing = [f for f in os.listdir(backup_dir) if f.startswith(f"openinventory-{today}") and f.endswith(".db")] if os.path.isdir(backup_dir) else []
                 if not existing:
@@ -46,7 +59,7 @@ except Exception:
 app = FastAPI(
     title="OpenInventory API",
     description="Open source inventory, purchasing, sales and light manufacturing API.",
-    version="0.1.0",
+    version="0.5.1",
 )
 
 app.add_middleware(
@@ -58,7 +71,7 @@ app.add_middleware(
 )
 
 for r in (items.router, warehouses.router, stock.router, parties.router,
-          purchasing.router, sales.router, manufacturing.router,
+          purchasing.router, quotes.router, sales.router, manufacturing.router,
           production.router, dashboard.router, suggestions.router,
           mrp.router, vendor_parts.router, qbexport.router, reports_hub.router,
           shopify.router, settings.router, branding.router):
