@@ -273,6 +273,13 @@ uses reorder level vs on-hand to propose what to buy, from preferred
 vendors (preferred vendor per item lives in the vendor-parts table and can
 be flagged from purchasing flows).
 
+In **Purchasing → Vendors**, use **＋ New vendor** to add a supplier, or
+**Edit** on any row to change its name, contact, email, phone or address.
+Names are trimmed and must be unique (case-insensitive); edits take effect
+immediately on existing POs, quote requests and PDFs because they reference
+the vendor record. **Catalog** opens that vendor's part catalog (see
+[Purchasing](#purchasing)).
+
 ### Warehouses
 
 Warehouses are physical locations (e.g. `MAIN`, `WEST`). Each has a unique

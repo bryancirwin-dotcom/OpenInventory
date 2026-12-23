@@ -44,7 +44,7 @@ export default function Purchasing({ onNavigate }) {
   const [receiving, setReceiving] = useState(null)         // po being received + warehouse_id
   const [receiptQtys, setReceiptQtys] = useState({})        // {line_id: string qty}
   const [receivingWh, setReceivingWh] = useState('')
-  const [newVendor, setNewVendor] = useState(null)         // {name, contact, email, phone, address}
+  const [vendorForm, setVendorForm] = useState(null)         // {id?, name, contact, email, phone, address}
   const [formError, setFormError] = useState('')
   const [coCreating, setCoCreating] = useState(null)       // {reason, note, lines:[{item_id, qty_after, cost_after, ...}]}
   const [coBusy, setCoBusy] = useState(false)
@@ -470,8 +470,10 @@ export default function Purchasing({ onNavigate }) {
 
   async function submitVendor() {
     try {
-      await api.createVendor(newVendor)
-      setNewVendor(null)
+      if (vendorForm.id) await api.updateVendor(vendorForm.id, vendorForm)
+      else await api.createVendor(vendorForm)
+      setNotice(vendorForm.id ? `Updated vendor ${vendorForm.name}.` : `Created vendor ${vendorForm.name}.`)
+      setVendorForm(null)
       refresh()
     } catch (e) { setFormError(e.message) }
   }
@@ -571,7 +573,7 @@ export default function Purchasing({ onNavigate }) {
 
       {tab === 'vendors' && (
         <>
-          <div className="toolbar"><button className="btn" onClick={() => { setFormError(''); setNewVendor({ name: '', contact: '', email: '', phone: '', address: '' }) }}>+ New vendor</button></div>
+          <div className="toolbar"><button className="btn" onClick={() => { setFormError(''); setVendorForm({ name: '', contact: '', email: '', phone: '', address: '' }) }}>+ New vendor</button></div>
           <div className="panel" style={{ padding: 0, overflow: 'auto' }}>
             <table>
               <thead><tr>
@@ -586,7 +588,10 @@ export default function Purchasing({ onNavigate }) {
                   <tr key={v.id}>
                     <td><strong>{v.name}</strong></td>
                     <td>{v.contact}</td><td>{v.email}</td><td>{v.phone}</td>
-                    <td><button className="btn small secondary" onClick={() => openCatalog(v)}>Catalog</button></td>
+                    <td className="btn-row" style={{ flexWrap: 'nowrap' }}>
+                      <button className="btn small secondary" onClick={() => { setFormError(''); setVendorForm({ ...v }) }}>Edit</button>
+                      <button className="btn small secondary" onClick={() => openCatalog(v)}>Catalog</button>
+                    </td>
                   </tr>
                 ))}
                 {vendors.length === 0 && <tr><td colSpan={5} className="muted" style={{ padding: 20, textAlign: 'center' }}>No vendors yet.</td></tr>}
@@ -1116,17 +1121,17 @@ export default function Purchasing({ onNavigate }) {
         </Modal>
       )}
 
-      {newVendor && (
-        <Modal title="New vendor" onClose={() => setNewVendor(null)}
-          footer={<><button className="btn secondary" onClick={() => setNewVendor(null)}>Cancel</button>
-            <button className="btn" onClick={submitVendor}>Create vendor</button></>}>
+      {vendorForm && (
+        <Modal title={vendorForm.id ? 'Edit vendor' : 'New vendor'} onClose={() => setVendorForm(null)}
+          footer={<><button className="btn secondary" onClick={() => setVendorForm(null)}>Cancel</button>
+            <button className="btn" onClick={submitVendor}>{vendorForm.id ? 'Save changes' : 'Create vendor'}</button></>}>
           {formError && <div className="error">{formError}</div>}
           <div className="form-grid">
-            <div style={{ gridColumn: '1 / -1' }}><label>Name *</label><input style={{ width: '100%' }} value={newVendor.name} onChange={(e) => setNewVendor({ ...newVendor, name: e.target.value })} autoFocus /></div>
-            <div><label>Contact</label><input value={newVendor.contact} onChange={(e) => setNewVendor({ ...newVendor, contact: e.target.value })} /></div>
-            <div><label>Email</label><input value={newVendor.email} onChange={(e) => setNewVendor({ ...newVendor, email: e.target.value })} /></div>
-            <div><label>Phone</label><input value={newVendor.phone} onChange={(e) => setNewVendor({ ...newVendor, phone: e.target.value })} /></div>
-            <div style={{ gridColumn: '1 / -1' }}><label>Address</label><input style={{ width: '100%' }} value={newVendor.address} onChange={(e) => setNewVendor({ ...newVendor, address: e.target.value })} /></div>
+            <div style={{ gridColumn: '1 / -1' }}><label>Name *</label><input style={{ width: '100%' }} value={vendorForm.name} onChange={(e) => setVendorForm({ ...vendorForm, name: e.target.value })} autoFocus /></div>
+            <div><label>Contact</label><input value={vendorForm.contact} onChange={(e) => setVendorForm({ ...vendorForm, contact: e.target.value })} /></div>
+            <div><label>Email</label><input value={vendorForm.email} onChange={(e) => setVendorForm({ ...vendorForm, email: e.target.value })} /></div>
+            <div><label>Phone</label><input value={vendorForm.phone} onChange={(e) => setVendorForm({ ...vendorForm, phone: e.target.value })} /></div>
+            <div style={{ gridColumn: '1 / -1' }}><label>Address</label><input style={{ width: '100%' }} value={vendorForm.address} onChange={(e) => setVendorForm({ ...vendorForm, address: e.target.value })} /></div>
           </div>
         </Modal>
       )}

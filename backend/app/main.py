@@ -59,7 +59,7 @@ except Exception:
 app = FastAPI(
     title="OpenInventory API",
     description="Open source inventory, purchasing, sales and light manufacturing API.",
-    version="0.5.1",
+    version="0.5.2",
 )
 
 app.add_middleware(

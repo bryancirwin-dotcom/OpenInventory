@@ -36,7 +36,18 @@ def update_vendor(vendor_id: int, payload: schemas.VendorIn, db: Session = Depen
     v = db.query(models.Vendor).get(vendor_id)
     if not v:
         raise HTTPException(404, "Vendor not found")
-    for k, val in payload.model_dump().items():
+    body = payload.model_dump()
+    name = (body.get("name") or "").strip()
+    if not name:
+        raise HTTPException(400, "Vendor name is required")
+    existing = (db.query(models.Vendor)
+                .filter(func.lower(models.Vendor.name) == name.lower(),
+                        models.Vendor.id != vendor_id)
+                .first())
+    if existing:
+        raise HTTPException(400, "A vendor with this name already exists")
+    body["name"] = name
+    for k, val in body.items():
         setattr(v, k, val)
     db.commit()
     db.refresh(v)
