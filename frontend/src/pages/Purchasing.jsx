@@ -44,7 +44,8 @@ export default function Purchasing({ onNavigate }) {
   const [receiving, setReceiving] = useState(null)         // po being received + warehouse_id
   const [receiptQtys, setReceiptQtys] = useState({})        // {line_id: string qty}
   const [receivingWh, setReceivingWh] = useState('')
-  const [vendorForm, setVendorForm] = useState(null)         // {id?, name, contact, email, phone, address}
+  const [vendorForm, setVendorForm] = useState(null)         // {id?, name, contact, email, phone, address, website}
+  const [vendorImportBusy, setVendorImportBusy] = useState(false)
   const [formError, setFormError] = useState('')
   const [coCreating, setCoCreating] = useState(null)       // {reason, note, lines:[{item_id, qty_after, cost_after, ...}]}
   const [coBusy, setCoBusy] = useState(false)
@@ -478,6 +479,30 @@ export default function Purchasing({ onNavigate }) {
     } catch (e) { setFormError(e.message) }
   }
 
+  async function importVendorFields() {
+    setFormError('')
+    setVendorImportBusy(true)
+    try {
+      const info = await api.importVendorContact((vendorForm.website || '').trim())
+      const keys = ['contact', 'email', 'phone', 'address']
+      const filled = keys.filter((k) => !(vendorForm[k] || '').trim() && info[k])
+      if (filled.length) {
+        setVendorForm({ ...vendorForm, ...Object.fromEntries(filled.map((k) => [k, info[k]])) })
+        setNotice(`Imported ${filled.join(', ')} from the website — review and save.`)
+      } else {
+        setNotice(`No new contact details found on the website (checked ${info.pages_checked} page(s)).`)
+      }
+    } catch (e) { setFormError(e.message) } finally { setVendorImportBusy(false) }
+  }
+
+  async function importExistingVendor(v) {
+    try {
+      await api.fetchVendorContact(v.id)
+      await refresh()
+      setNotice(`Imported contact info for ${v.name} from ${v.website}.`)
+    } catch (e) { setError(e.message) }
+  }
+
   const statusBadge = (s) => ({ draft: 'gray', ordered: 'amber', received: 'green', cancelled: 'red' }[s] ?? 'gray')
 
   // Category counts for the PO filter tabs ("open" = draft + ordered)
@@ -573,7 +598,7 @@ export default function Purchasing({ onNavigate }) {
 
       {tab === 'vendors' && (
         <>
-          <div className="toolbar"><button className="btn" onClick={() => { setFormError(''); setVendorForm({ name: '', contact: '', email: '', phone: '', address: '' }) }}>+ New vendor</button></div>
+          <div className="toolbar"><button className="btn" onClick={() => { setFormError(''); setVendorForm({ name: '', contact: '', email: '', phone: '', address: '', website: '' }) }}>+ New vendor</button></div>
           <div className="panel" style={{ padding: 0, overflow: 'auto' }}>
             <table>
               <thead><tr>
@@ -581,6 +606,7 @@ export default function Purchasing({ onNavigate }) {
                 <SortTh label="Contact" col="contact" sort={vendorSort} />
                 <SortTh label="Email" col="email" sort={vendorSort} />
                 <SortTh label="Phone" col="phone" sort={vendorSort} />
+                <SortTh label="Website" col="website" sort={vendorSort} />
                 <th></th>
               </tr></thead>
               <tbody>
@@ -588,13 +614,17 @@ export default function Purchasing({ onNavigate }) {
                   <tr key={v.id}>
                     <td><strong>{v.name}</strong></td>
                     <td>{v.contact}</td><td>{v.email}</td><td>{v.phone}</td>
+                    <td>{v.website
+                      ? <a href={/^https?:\/\//i.test(v.website) ? v.website : `https://${v.website}`} target="_blank" rel="noreferrer">{v.website}</a>
+                      : <span className="muted">—</span>}</td>
                     <td className="btn-row" style={{ flexWrap: 'nowrap' }}>
                       <button className="btn small secondary" onClick={() => { setFormError(''); setVendorForm({ ...v }) }}>Edit</button>
+                      {v.website && <button className="btn small secondary" disabled={vendorImportBusy} title="Import missing contact info from this vendor's website" onClick={() => importExistingVendor(v)}>Import</button>}
                       <button className="btn small secondary" onClick={() => openCatalog(v)}>Catalog</button>
                     </td>
                   </tr>
                 ))}
-                {vendors.length === 0 && <tr><td colSpan={5} className="muted" style={{ padding: 20, textAlign: 'center' }}>No vendors yet.</td></tr>}
+                {vendors.length === 0 && <tr><td colSpan={6} className="muted" style={{ padding: 20, textAlign: 'center' }}>No vendors yet.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -1132,6 +1162,17 @@ export default function Purchasing({ onNavigate }) {
             <div><label>Email</label><input value={vendorForm.email} onChange={(e) => setVendorForm({ ...vendorForm, email: e.target.value })} /></div>
             <div><label>Phone</label><input value={vendorForm.phone} onChange={(e) => setVendorForm({ ...vendorForm, phone: e.target.value })} /></div>
             <div style={{ gridColumn: '1 / -1' }}><label>Address</label><input style={{ width: '100%' }} value={vendorForm.address} onChange={(e) => setVendorForm({ ...vendorForm, address: e.target.value })} /></div>
+            <div style={{ gridColumn: '1 / -1' }}><label>Website</label>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input style={{ flex: 1 }} placeholder="https://www.example.com" value={vendorForm.website ?? ''} onChange={(e) => setVendorForm({ ...vendorForm, website: e.target.value })} />
+                <button type="button" className="btn secondary" disabled={vendorImportBusy || !(vendorForm.website ?? '').trim()} onClick={importVendorFields}>
+                  {vendorImportBusy ? 'Importing…' : 'Import contact info'}
+                </button>
+              </div>
+              <p className="muted" style={{ margin: '6px 0 0', fontSize: 12 }}>
+                Fetches the website (and its contact page) to fill empty contact, email, phone and address fields. Review before saving.
+              </p>
+            </div>
           </div>
         </Modal>
       )}

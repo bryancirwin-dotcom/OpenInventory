@@ -121,6 +121,23 @@ class VendorIn(BaseModel):
     email: str = ""
     phone: str = ""
     address: str = ""
+    website: str = ""
+
+
+class VendorContactImportIn(BaseModel):
+    website: str
+
+
+class VendorWebsiteIn(BaseModel):
+    website: str = ""
+
+
+class VendorContactImportOut(BaseModel):
+    contact: str = ""
+    email: str = ""
+    phone: str = ""
+    address: str = ""
+    pages_checked: int = 0
 
 
 class VendorOut(VendorIn):

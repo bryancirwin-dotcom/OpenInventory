@@ -83,6 +83,7 @@ class Vendor(Base):
     email = Column(String, default="")
     phone = Column(String, default="")
     address = Column(Text, default="")
+    website = Column(String, default="")
 
 
 class VendorPart(Base):

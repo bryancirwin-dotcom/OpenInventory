@@ -68,6 +68,11 @@ def migrate():
             conn.exec_driver_sql("ALTER TABLE items ADD COLUMN primary_vendor_id INTEGER REFERENCES vendors(id)")
         if "secondary_vendor_id" not in item_cols:
             conn.exec_driver_sql("ALTER TABLE items ADD COLUMN secondary_vendor_id INTEGER REFERENCES vendors(id)")
+
+        rows = conn.exec_driver_sql("PRAGMA table_info(vendors)").fetchall()
+        vendor_cols = {r[1] for r in rows}
+        if "website" not in vendor_cols:
+            conn.exec_driver_sql("ALTER TABLE vendors ADD COLUMN website VARCHAR DEFAULT ''")
         conn.commit()
 
 

@@ -274,11 +274,20 @@ vendors (preferred vendor per item lives in the vendor-parts table and can
 be flagged from purchasing flows).
 
 In **Purchasing → Vendors**, use **＋ New vendor** to add a supplier, or
-**Edit** on any row to change its name, contact, email, phone or address.
-Names are trimmed and must be unique (case-insensitive); edits take effect
-immediately on existing POs, quote requests and PDFs because they reference
-the vendor record. **Catalog** opens that vendor's part catalog (see
-[Purchasing](#purchasing)).
+**Edit** on any row to change its name, contact, email, phone, address or
+website. Names are trimmed and must be unique (case-insensitive); edits take
+effect immediately on existing POs, quote requests and PDFs because they
+reference the vendor record. **Catalog** opens that vendor's part catalog
+(see [Purchasing](#purchasing)).
+
+**Import contact info from website:** enter a vendor's website in the
+New/Edit form and click **Import contact info** — OpenInventory fetches the
+site (plus up to two linked Contact/About pages on the same host) and fills
+*empty* contact, email, phone and address fields for review before saving.
+For an existing vendor with a saved website, the **Import** button on the
+Vendors row fills missing fields directly. Only public `http(s)` URLs are
+allowed; local/private network addresses are blocked, and requests are
+size- and timeout-limited. Existing values are never overwritten.
 
 ### Warehouses
 

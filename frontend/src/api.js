@@ -81,6 +81,8 @@ export const api = {
   deleteVendorPart: (vendorId, partId) => request(`/vendors/${vendorId}/parts/${partId}`, { method: 'DELETE' }),
   createVendor: (v) => request('/vendors', { method: 'POST', body: v }),
   updateVendor: (id, v) => request(`/vendors/${id}`, { method: 'PUT', body: v }),
+  importVendorContact: (website) => request('/vendors/import-contact', { method: 'POST', body: { website } }),
+  fetchVendorContact: (id) => request(`/vendors/${id}/import-contact`, { method: 'POST', body: {} }),
   listCustomers: () => request('/customers'),
   createCustomer: (c) => request('/customers', { method: 'POST', body: c }),
 

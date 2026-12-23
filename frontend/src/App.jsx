@@ -106,7 +106,7 @@ function Nav({ route, onNavigate, branding }) {
           </button>
         ))}
       </nav>
-      <footer>OpenInventory v0.5.2 · MIT License</footer>
+      <footer>OpenInventory v0.5.3 · MIT License</footer>
     </aside>
   )
 }

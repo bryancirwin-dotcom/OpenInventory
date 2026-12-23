@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
+from ..contact_import import import_contact_info
 from ..database import get_db
 from .. import models, schemas
 
@@ -10,6 +11,39 @@ router = APIRouter(prefix="/api", tags=["parties"])
 @router.get("/vendors", response_model=list[schemas.VendorOut])
 def list_vendors(db: Session = Depends(get_db)):
     return db.query(models.Vendor).order_by(models.Vendor.name).all()
+
+
+@router.post("/vendors/import-contact", response_model=schemas.VendorContactImportOut)
+def preview_vendor_contact(payload: schemas.VendorContactImportIn):
+    try:
+        info = import_contact_info(payload.website)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return schemas.VendorContactImportOut(**{k: info[k] for k in ("contact", "email", "phone", "address", "pages_checked")})
+
+
+@router.post("/vendors/{vendor_id}/import-contact", response_model=schemas.VendorOut)
+def import_vendor_contact(vendor_id: int, payload: schemas.VendorWebsiteIn | None = None,
+                          db: Session = Depends(get_db)):
+    v = db.query(models.Vendor).get(vendor_id)
+    if not v:
+        raise HTTPException(404, "Vendor not found")
+    website = (payload.website if payload and payload.website else "").strip() or (v.website or "").strip()
+    try:
+        info = import_contact_info(website)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    added = {key: info[key] for key in ("contact", "email", "phone", "address")
+             if not (getattr(v, key) or "").strip() and info.get(key)}
+    if not added and (v.website or "").strip():
+        raise HTTPException(400, "No new contact details found (existing fields are kept)")
+    if website and not (v.website or "").strip():
+        v.website = website
+    for key, value in added.items():
+        setattr(v, key, value)
+    db.commit()
+    db.refresh(v)
+    return v
 
 
 @router.post("/vendors", response_model=schemas.VendorOut, status_code=201)
