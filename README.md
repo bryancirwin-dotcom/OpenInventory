@@ -4,6 +4,8 @@ An open-source inventory management system with purchasing, sales, multi-warehou
 
 > **Not affiliated with Almyta Systems.** This is an independent open-source project that implements similar ideas (item master, stock ledger, purchase/sales orders, bills of materials, production orders). No Almyta code, assets or documentation were used.
 
+**Current release: v0.5.3** — see [Release notes](#release-notes) and [GitHub releases](https://github.com/bryancirwin-dotcom/OpenInventory/releases).
+
 ## What it does
 
 | Area | Features |
@@ -11,7 +13,7 @@ An open-source inventory management system with purchasing, sales, multi-warehou
 | **Items** | SKU catalog with barcode, category, unit of measure, cost/price, reorder level, soft delete; barcode-scanner-friendly search |
 | **Stock** | Per-warehouse balances, low-stock alerts, adjustments/counts (signed qty), inter-warehouse transfers |
 | **Ledger** | Immutable transaction history (receipts, issues, transfers, adjustments, production) with reference numbers |
-| **Purchasing** | Vendors, purchase orders with line-level partial receiving, automatic stock-in and cost update; **PDF generation with company letterhead and "email PO to vendor" (Microsoft 365 SMTP)** |
+| **Purchasing** | Vendors (create/edit, website + **import contact info from website**, part catalogs), quote requests (RFQs), purchase orders with Job #, formal **change orders**, line-level partial receiving, automatic stock-in and cost update; **PDF generation with company letterhead and "email PO to vendor" (Microsoft 365 SMTP)** |
 | **Sales** | Customers, sales orders, one-click ship/issue, order totals |
 | **Manufacturing** | Multi-component BOM editor; production orders that consume components and produce the assembly — all-or-nothing with an availability pre-check |
 | **Dashboard & reports** | KPIs, low-stock list, recent transactions, stock valuation report with CSV export |
@@ -85,12 +87,18 @@ Without `SMTP_PASSWORD`, the "Email to vendor" button returns a clear "not confi
 ```
 backend/app/
   main.py            FastAPI app, router wiring, static frontend mount
-  models.py          SQLAlchemy models (items, warehouses, stock, PO/SO, BOM, production)
+  models.py          SQLAlchemy models (items, warehouses, stock, PO/SO, RFQs, change orders, BOM, production)
+  contact_import.py  SSRF-hardened vendor website contact scraper (JSON-LD, mailto/tel, address)
+  database.py        SQLite engine + additive idempotent migrations
   services.py        apply_stock(): the single code path that mutates balances + writes ledger rows
   seed_demo.py       DEMO- demo data seeder (used by the installer)
-  routers/           items, warehouses, stock, parties, purchasing, sales, manufacturing, production, dashboard
+  routers/           items, warehouses, stock, parties, purchasing, quotes, sales, manufacturing,
+                     production, mrp, dashboard, settings, branding, shopify, qbexport, reports_hub,
+                     suggestions, vendor_parts
 frontend/src/
-  pages/             Dashboard, Items, Stock, Transactions, Purchasing, Sales, Manufacturing, Reports
+  pages/             Dashboard, Items, PartDetail, Stock, Transactions, Purchasing, Sales,
+                     Manufacturing, MRP, Reports, WriteOffs, QuickBooks, BulkInventory,
+                     Shopify, ShopImports, Settings
   api.js             fetch wrapper for the REST API
 ```
 
@@ -104,14 +112,29 @@ frontend/src/
 ## Roadmap
 
 - User accounts & role-based permissions, audit log
+- Comprehensive task-oriented instruction manual (see
+  [docs/COMPREHENSIVE_MANUAL_NOTE.md](docs/COMPREHENSIVE_MANUAL_NOTE.md))
 - Unit-of-measure conversions (buy in case / sell in each)
 - Moving average / FIFO costing, cost layers
 - Lot & serial number tracking, expiry dates
-- Quotes and invoicing (print/PDF), packing slips
+- Sales invoices (print/PDF) and packing slips
 - Barcode labels, print templates
-- Accounting integration export (CSV/QuickBooks), multi-currency, tax
+- Multi-currency, tax
 - Multi-level/phantom BOMs, work orders with routings
-- Import/export (CSV), backup/restore
+
+## Release notes
+
+- **v0.5.3** — Vendor **Website** field and **Import contact info** from a website
+  (homepage + Contact/About links; fills missing contact/email/phone/address;
+  SSRF-hardened); installer tool version aligned.
+- **v0.5.2** — **Edit vendor** from Purchasing → Vendors with trimmed, unique name validation.
+- **v0.5.1** — PO **Job #**, PO **change orders** (`CO-####`), quote requests (RFQs),
+  vendor/barcode improvements, update/upgrade procedure docs.
+- **v0.5.0** — Formal PO change-order workflow.
+- **v0.4.0** — One-click Linux/Windows installer, user manual, pinned builds, custom
+  branding, maintenance backups, CSV/QuickBooks exports.
+
+Full details and source archives: https://github.com/bryancirwin-dotcom/OpenInventory/releases
 
 ## License
 

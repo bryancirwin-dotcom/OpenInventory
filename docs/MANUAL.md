@@ -13,7 +13,7 @@ or documentation.
 - Ships a working demo dataset (`DEMO-` items only — see [Demo data](#demo-data))
 - MIT license; your data never leaves your machine
 
-> **Honest status:** OpenInventory v0.4.0 has **no user accounts or login
+> **Honest status:** OpenInventory v0.5.3 has **no user accounts or login
 > screen yet**. Anyone who can reach the web UI can use it. Keep it on
 > `127.0.0.1` (the default) or a trusted network, or put it behind a reverse
 > proxy that adds authentication. See [Security](#security).
@@ -65,6 +65,7 @@ or documentation.
 11. [Troubleshooting](#troubleshooting)
 12. [Architecture and API](#architecture-and-api)
 13. [Security](#security)
+14. [Version history](#version-history)
 
 ---
 
@@ -328,7 +329,7 @@ detail, and on the PDF) for tying the order to a job/work order.
 Receiving updates stock with a moving-average cost. POs support revision
 history (every edit is logged) and **PDF output with letterhead** (Company
 settings) plus **email to vendor** (Email settings). Statuses shown depend on
-the tabs on the Purchasing page (Open / Shipped / All / Cancelled).
+the tabs on the Purchasing page (Open / Received / All / Cancelled).
 
 #### Change orders
 
@@ -789,8 +790,10 @@ data directory").
 Interactive API documentation is at **`/docs`** on any instance (Swagger UI).
 Useful endpoints: `GET /api/health`, `GET/POST /api/items`,
 `GET /api/dashboard`, `GET /api/dashboard/reports/valuation`,
-`/api/quickbooks/*.csv`, `GET/PUT /api/settings`,
-`POST /api/settings/backup/run`.
+`GET/POST/PUT /api/vendors`, `POST /api/vendors/import-contact`,
+`POST /api/vendors/{id}/import-contact`, `/api/quote-requests`,
+`/api/purchase-orders/{id}/change-orders`, `/api/quickbooks/*.csv`,
+`GET/PUT /api/settings`, `POST /api/settings/backup/run`.
 
 ---
 
@@ -808,6 +811,20 @@ Useful endpoints: `GET /api/health`, `GET/POST /api/items`,
 - Source builds pin all dependencies (Python `requirements.txt` `==`-pinned;
   Docker base images fully pinned; frontend built via `npm ci` from
   `package-lock.json`).
+
+---
+
+## Version history
+
+| Version | Changes |
+| --- | --- |
+| **v0.5.3** | Vendor **Website** field (API/form/sortable column) plus **Import contact info** from a vendor's website (homepage + Contact/About links; contact name, email, phone, address; SSRF-hardened). Installer tool version aligned; docs/API notes updated. |
+| **v0.5.2** | **Edit vendor** in Purchasing → Vendors (shared create/edit form, trimmed unique name validation). |
+| **v0.5.1** | PO **Job #** field (list/detail/edit/PDF, revision history); PO **change orders** (`CO-####` draft/approve/reject/discard with line deltas, before/after totals, stale-draft guard, PDF/email visibility); quote requests (RFQs); vendor/barcode improvements; backup/restore and update-procedure docs; installer/source snapshot aligned. |
+| **v0.5.0** | First release of the formal PO change-order workflow. |
+| **v0.4.0** | Installer package (Linux + Windows), user manual, pinned builds, custom branding/logo, maintenance backups, CSV/QuickBooks exports. |
+
+Releases and source archives: https://github.com/bryancirwin-dotcom/OpenInventory/releases
 
 ---
 

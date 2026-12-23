@@ -20,7 +20,7 @@
 # ============================================================================
 set -u -o pipefail
 
-VERSION="1.0.0"
+VERSION="0.5.3"
 TOTAL_STEPS=7
 PROJECT_NAME="openinventory"
 HEALTH_TIMEOUT_S=150
