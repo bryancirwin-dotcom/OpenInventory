@@ -18,7 +18,7 @@ MAX_BYTES = 1_500_000
 MAX_PAGES = 3
 MAX_REDIRECTS = 3
 TIMEOUT = httpx.Timeout(12.0, connect=6.0)
-HEADERS = {"User-Agent": "OpenInventory/0.5.4 (contact import)"}
+HEADERS = {"User-Agent": "OpenInventory/0.5.5 (contact import)"}
 
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 PHONE_US_RE = re.compile(r"(?<!\w)(?:\+?1[-.\s]?)?(?:\(\d{3}\)|\d{3})[-.\s]\d{3}[-.\s]\d{4}(?!\d)")

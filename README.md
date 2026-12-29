@@ -4,7 +4,7 @@ An open-source inventory management system with purchasing, sales, multi-warehou
 
 > **Not affiliated with Almyta Systems.** This is an independent open-source project that implements similar ideas (item master, stock ledger, purchase/sales orders, bills of materials, production orders). No Almyta code, assets or documentation were used.
 
-**Current release: v0.5.4** — see [Release notes](#release-notes) and [GitHub releases](https://github.com/bryancirwin-dotcom/OpenInventory/releases).
+**Current release: v0.5.5** — see [Release notes](#release-notes) and [GitHub releases](https://github.com/bryancirwin-dotcom/OpenInventory/releases).
 
 ## What it does
 
@@ -124,6 +124,7 @@ frontend/src/
 
 ## Release notes
 
+- **v0.5.5** — Pinned **FastAPI 0.170.3** (dependency security/feature update); installer and docs aligned.
 - **v0.5.4** — Editable per-PO **Ship-to address** (create/edit/detail/API) with
   separate **SHIP TO** / **BILL TO** blocks on PO PDFs and emailed PDFs; blank
   uses the company address from Settings.

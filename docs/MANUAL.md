@@ -13,7 +13,7 @@ or documentation.
 - Ships a working demo dataset (`DEMO-` items only — see [Demo data](#demo-data))
 - MIT license; your data never leaves your machine
 
-> **Honest status:** OpenInventory v0.5.4 has **no user accounts or login
+> **Honest status:** OpenInventory v0.5.5 has **no user accounts or login
 > screen yet**. Anyone who can reach the web UI can use it. Keep it on
 > `127.0.0.1` (the default) or a trusted network, or put it behind a reverse
 > proxy that adds authentication. See [Security](#security).
@@ -829,6 +829,7 @@ Useful endpoints: `GET /api/health`, `GET/POST /api/items`,
 
 | Version | Changes |
 | --- | --- |
+| **v0.5.5** | Dependency update: pinned **FastAPI 0.170.3** (from 0.163.2); local tooling pip 26.3.1 / pypdf 7.4.2 aligned. |
 | **v0.5.4** | Per-PO **Ship-to address** field (create/edit/detail/API, editable or clearable to use company address), separate **SHIP TO** / **BILL TO** blocks in PO PDFs and emailed PDFs, edit-history logging, automatic DB migration. |
 | **v0.5.3** | Vendor **Website** field (API/form/sortable column) plus **Import contact info** from a vendor's website (homepage + Contact/About links; contact name, email, phone, address; SSRF-hardened). Installer tool version aligned; docs/API notes updated. |
 | **v0.5.2** | **Edit vendor** in Purchasing → Vendors (shared create/edit form, trimmed unique name validation). |
