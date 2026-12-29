@@ -192,6 +192,7 @@ class POIn(BaseModel):
     vendor_id: int
     job_number: str = ""
     note: str = ""
+    ship_to_address: str = ""
     terms: str = "Net 30"
     required_date: str = ""
     promised_date: str = ""
@@ -201,6 +202,7 @@ class POIn(BaseModel):
 class POUpdateIn(BaseModel):
     job_number: Optional[str] = None
     note: Optional[str] = None
+    ship_to_address: Optional[str] = None
     terms: Optional[str] = None
     required_date: Optional[str] = None
     promised_date: Optional[str] = None
@@ -283,6 +285,7 @@ class POOut(BaseModel):
     vendor_name: Optional[str] = None
     status: str
     note: str
+    ship_to_address: str = ""
     terms: str = "Net 30"
     required_date: str = ""
     promised_date: str = ""

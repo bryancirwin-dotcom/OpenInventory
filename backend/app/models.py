@@ -132,6 +132,7 @@ class PurchaseOrder(Base):
     vendor_id = Column(Integer, ForeignKey("vendors.id"), nullable=False)
     status = Column(String, default="draft")  # draft | ordered | received | cancelled
     note = Column(Text, default="")
+    ship_to_address = Column(Text, default="")  # per-PO override; blank = company address
     terms = Column(String, default="Net 30")
     required_date = Column(String, default="")   # ISO YYYY-MM-DD
     promised_date = Column(String, default="")  # ISO YYYY-MM-DD

@@ -124,7 +124,7 @@ export default function Purchasing({ onNavigate }) {
   }
 
   function syncPOEditor(p) {
-    setPoEdit({ vendor_id: p.vendor_id, job_number: p.job_number || '', terms: p.terms, required_date: p.required_date, promised_date: p.promised_date, note: p.note })
+    setPoEdit({ vendor_id: p.vendor_id, job_number: p.job_number || '', terms: p.terms, required_date: p.required_date, promised_date: p.promised_date, note: p.note, ship_to_address: p.ship_to_address || '' })
     setPoLinesEdit(p.lines.map((l) => ({
       key: `l${l.id}`, item_id: l.item_id, qty_ordered: l.qty_ordered, unit_cost: l.unit_cost,
       qty_received: l.qty_received, sku: l.sku, item_name: l.item_name,
@@ -158,6 +158,7 @@ export default function Purchasing({ onNavigate }) {
         required_date: poEdit.required_date,
         promised_date: poEdit.promised_date,
         note: poEdit.note,
+        ship_to_address: poEdit.ship_to_address || '',
         lines: poLinesEdit.map((l) => ({ item_id: Number(l.item_id), qty_ordered: Number(l.qty_ordered), unit_cost: Number(l.unit_cost) })),
       })
       setViewingPO(updated)
@@ -411,7 +412,7 @@ export default function Purchasing({ onNavigate }) {
     setFormError('')
     const firstVendorId = vendors[0]?.id ?? ''
     ensureVendorCatalog(firstVendorId)
-    setCreating({ vendor_id: firstVendorId, job_number: '', note: '', terms: 'Net 30', required_date: '', promised_date: '', lines: [{ item_id: items[0]?.id ?? '', qty_ordered: 1, unit_cost: items[0]?.unit_cost ?? 0 }] })
+    setCreating({ vendor_id: firstVendorId, job_number: '', note: '', ship_to_address: '', terms: 'Net 30', required_date: '', promised_date: '', lines: [{ item_id: items[0]?.id ?? '', qty_ordered: 1, unit_cost: items[0]?.unit_cost ?? 0 }] })
   }
 
   async function submitPO() {
@@ -424,6 +425,7 @@ export default function Purchasing({ onNavigate }) {
         terms: creating.terms,
         required_date: creating.required_date,
         promised_date: creating.promised_date,
+        ship_to_address: creating.ship_to_address || '',
         lines: creating.lines.map((l) => ({ item_id: Number(l.item_id), qty_ordered: Number(l.qty_ordered), unit_cost: Number(l.unit_cost) })),
       })
       setCreating(false)
@@ -782,6 +784,10 @@ export default function Purchasing({ onNavigate }) {
             </select>
           </div>
           <div className="form-row"><label>Job #</label><input style={{ width: '100%' }} value={creating.job_number} onChange={(e) => setCreating({ ...creating, job_number: e.target.value })} placeholder="Job or work order number" /></div>
+          <div className="form-row"><label>Ship-to address (optional)</label>
+            <textarea style={{ width: '100%', minHeight: 60 }} value={creating.ship_to_address} onChange={(e) => setCreating({ ...creating, ship_to_address: e.target.value })} placeholder="Leave blank to use the company address from Settings" />
+            <span className="muted" style={{ fontSize: 11 }}>Overrides the company address in the PO PDF; billing stays at the company address.</span>
+          </div>
           <div className="form-grid">
             <div><label>Required by</label><input type="date" style={{ width: '100%' }} value={creating.required_date} onChange={(e) => setCreating({ ...creating, required_date: e.target.value })} /></div>
             <div><label>Promised date</label><input type="date" style={{ width: '100%' }} value={creating.promised_date} onChange={(e) => setCreating({ ...creating, promised_date: e.target.value })} /></div>
@@ -846,6 +852,17 @@ export default function Purchasing({ onNavigate }) {
               </select>
             </div>
             <div><label>Note</label><input style={{ width: '100%' }} value={poEdit?.note ?? ''} onChange={(e) => setPoEdit({ ...poEdit, note: e.target.value })} placeholder="Delivery instructions, references…" /></div>
+            <div style={{ gridColumn: '1 / -1' }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+                <label>Ship-to address</label>
+                <button className="linklike" style={{ fontSize: 12 }} disabled={!poEdit?.ship_to_address}
+                  onClick={() => setPoEdit({ ...poEdit, ship_to_address: '' })}>Use company address</button>
+              </div>
+              <textarea style={{ width: '100%', minHeight: 64, resize: 'vertical' }} value={poEdit?.ship_to_address ?? ''}
+                onChange={(e) => setPoEdit({ ...poEdit, ship_to_address: e.target.value })}
+                placeholder="Leave blank to use the company address from Settings" />
+              <span className="muted" style={{ fontSize: 11 }}>Shown as “SHIP TO” on the PO PDF; “BILL TO” stays at the company address.</span>
+            </div>
           </div>
 
           <label>Lines</label>
@@ -896,6 +913,11 @@ export default function Purchasing({ onNavigate }) {
             <div><label>Promised</label>{viewingPO.promised_date || '—'}</div>
             <div><label>Terms</label>{viewingPO.terms}</div>
             <div><label>Note</label>{viewingPO.note || '—'}</div>
+            <div style={{ gridColumn: '1 / -1' }}><label>Ship to</label>
+              {viewingPO.ship_to_address
+                ? <span style={{ whiteSpace: 'pre-line' }}>{viewingPO.ship_to_address}</span>
+                : <span className="muted">Company address (from Settings)</span>}
+            </div>
           </div>
           <table className="mt">
             <thead><tr>

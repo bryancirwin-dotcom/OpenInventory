@@ -78,7 +78,8 @@ def _esc(s):
 
 
 def generate_po_pdf(po, lines, vendor_name, vendor_contact=None, vendor_email=None,
-                    vendor_address=None, vendor_phone=None, change_orders=None) -> bytes:
+                    vendor_address=None, vendor_phone=None, ship_to_address=None,
+                    change_orders=None) -> bytes:
     base, h_title, h_meta, h_label, h_body, f_note, h_th = _styles()
     comp = _company()
     buf = BytesIO()
@@ -173,28 +174,37 @@ def generate_po_pdf(po, lines, vendor_name, vendor_contact=None, vendor_email=No
     if vendor_email:
         vendor_lines.append(Paragraph(_esc(vendor_email), base))
 
-    company_lines = [Paragraph("SHIP TO / BILL TO", h_label),
-                     Paragraph(f"<b>{_esc(comp['name'])}</b>", base)]
+    bill_lines = [Paragraph(f"<b>{_esc(comp['name'])}</b>", base)]
     for l in comp["address_lines"]:
-        company_lines.append(Paragraph(_esc(l), base))
-    company_lines.append(Paragraph(f"Contact: {_esc(comp['contact'])}", base))
+        bill_lines.append(Paragraph(_esc(l), base))
+    bill_lines.append(Paragraph(f"Contact: {_esc(comp['contact'])}", base))
 
-    flow.append(Table(
-        [[vendor_lines, company_lines]],
-        colWidths=[3.3 * inch, 3.4 * inch],
-        style=TableStyle([
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("BACKGROUND", (0, 0), (0, 0), colors.HexColor("#FBF3EC")),
-            ("BACKGROUND", (1, 0), (1, 0), colors.HexColor("#F4F6F8")),
-            ("BOX", (0, 0), (0, 0), 0.75, ACCENT),
-            ("BOX", (1, 0), (1, 0), 0.75, colors.HexColor("#D8DEE9")),
-            ("INNERGRID", (0, 0), (-1, -1), 0, colors.white),
-            ("LEFTPADDING", (0, 0), (-1, -1), 10),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 10),
-            ("TOPPADDING", (0, 0), (-1, -1), 8),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
-        ]),
-    ))
+    custom_ship_lines = [l.strip() for l in str(ship_to_address or "").replace("\r\n", "\n").split("\n") if l.strip()]
+    if custom_ship_lines:
+        ship_block = [Paragraph("SHIP TO", h_label)] + [Paragraph(_esc(l), base) for l in custom_ship_lines]
+        blocks = [vendor_lines, ship_block, [Paragraph("BILL TO", h_label)] + bill_lines]
+        widths = [2.75 * inch, 2.25 * inch, 2.30 * inch]
+    else:
+        blocks = [vendor_lines, [Paragraph("SHIP TO / BILL TO", h_label)] + bill_lines]
+        widths = [3.3 * inch, 3.4 * inch]
+
+    block_style = [
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("BACKGROUND", (0, 0), (0, 0), colors.HexColor("#FBF3EC")),
+        ("BOX", (0, 0), (0, 0), 0.75, ACCENT),
+        ("INNERGRID", (0, 0), (-1, -1), 0, colors.white),
+        ("LEFTPADDING", (0, 0), (-1, -1), 10),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+        ("TOPPADDING", (0, 0), (-1, -1), 8),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+    ]
+    for col in range(1, len(blocks)):
+        block_style += [
+            ("BACKGROUND", (col, 0), (col, 0), colors.HexColor("#F4F6F8")),
+            ("BOX", (col, 0), (col, 0), 0.75, colors.HexColor("#D8DEE9")),
+        ]
+
+    flow.append(Table([blocks], colWidths=widths, style=TableStyle(block_style)))
     flow.append(Spacer(1, 14))
 
     # ---------- Line items ----------

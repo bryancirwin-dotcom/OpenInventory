@@ -40,6 +40,7 @@ def po_out(po: models.PurchaseOrder) -> schemas.POOut:
         vendor_id=po.vendor_id,
         vendor_name=po.vendor.name if po.vendor else None,
         status=po.status, note=po.note,
+        ship_to_address=getattr(po, "ship_to_address", "") or "",
         terms=getattr(po, "terms", "Net 30") or "Net 30",
         required_date=getattr(po, "required_date", "") or "",
         promised_date=getattr(po, "promised_date", "") or "",
@@ -91,6 +92,7 @@ def create_po(payload: schemas.POIn, db: Session = Depends(get_db)):
         po_number=next_number(db, models.PurchaseOrder, "po_number", "PO"),
         job_number=payload.job_number or "",
         vendor_id=payload.vendor_id, status="ordered", note=payload.note,
+        ship_to_address=(payload.ship_to_address or "").strip(),
         terms=payload.terms or "Net 30",
         required_date=payload.required_date or "",
         promised_date=payload.promised_date or "",
@@ -204,6 +206,12 @@ def update_po(po_id: int, payload: schemas.POUpdateIn, db: Session = Depends(get
     if payload.note is not None and payload.note != (po.note or ""):
         changes.append("note updated")
         po.note = payload.note
+
+    if payload.ship_to_address is not None:
+        new_ship_to = payload.ship_to_address.strip()
+        if new_ship_to != (getattr(po, "ship_to_address", "") or ""):
+            changes.append("ship-to address updated" if new_ship_to else "ship-to address cleared (using company address)")
+            po.ship_to_address = new_ship_to
 
     if payload.terms is not None and payload.terms != (po.terms or "Net 30"):
         changes.append(f"terms {po.terms or 'Net 30'} → {payload.terms}")
@@ -498,6 +506,7 @@ def _render_po_pdf(po: models.PurchaseOrder) -> bytes:
         vendor_email=v.email if v else None,
         vendor_address=v.address if v else None,
         vendor_phone=getattr(v, "phone", None) if v else None,
+        ship_to_address=getattr(po, "ship_to_address", "") or None,
         change_orders=co_pdf,
     )
 

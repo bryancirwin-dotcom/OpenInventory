@@ -26,6 +26,7 @@ def migrate():
             ("promised_date", "ALTER TABLE purchase_orders ADD COLUMN promised_date VARCHAR DEFAULT ''"),
             ("co_seq", "ALTER TABLE purchase_orders ADD COLUMN co_seq INTEGER DEFAULT 0"),
             ("job_number", "ALTER TABLE purchase_orders ADD COLUMN job_number VARCHAR DEFAULT ''"),
+            ("ship_to_address", "ALTER TABLE purchase_orders ADD COLUMN ship_to_address TEXT DEFAULT ''"),
         ):
             if col not in cols:
                 conn.exec_driver_sql(ddl)

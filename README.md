@@ -4,7 +4,7 @@ An open-source inventory management system with purchasing, sales, multi-warehou
 
 > **Not affiliated with Almyta Systems.** This is an independent open-source project that implements similar ideas (item master, stock ledger, purchase/sales orders, bills of materials, production orders). No Almyta code, assets or documentation were used.
 
-**Current release: v0.5.3** — see [Release notes](#release-notes) and [GitHub releases](https://github.com/bryancirwin-dotcom/OpenInventory/releases).
+**Current release: v0.5.4** — see [Release notes](#release-notes) and [GitHub releases](https://github.com/bryancirwin-dotcom/OpenInventory/releases).
 
 ## What it does
 
@@ -13,7 +13,7 @@ An open-source inventory management system with purchasing, sales, multi-warehou
 | **Items** | SKU catalog with barcode, category, unit of measure, cost/price, reorder level, soft delete; barcode-scanner-friendly search |
 | **Stock** | Per-warehouse balances, low-stock alerts, adjustments/counts (signed qty), inter-warehouse transfers |
 | **Ledger** | Immutable transaction history (receipts, issues, transfers, adjustments, production) with reference numbers |
-| **Purchasing** | Vendors (create/edit, website + **import contact info from website**, part catalogs), quote requests (RFQs), purchase orders with Job #, formal **change orders**, line-level partial receiving, automatic stock-in and cost update; **PDF generation with company letterhead and "email PO to vendor" (Microsoft 365 SMTP)** |
+| **Purchasing** | Vendors (create/edit, website + **import contact info from website**, part catalogs), quote requests (RFQs), purchase orders with Job # and **editable ship-to address**, formal **change orders**, line-level partial receiving, automatic stock-in and cost update; **PDF generation with company letterhead and "email PO to vendor" (Microsoft 365 SMTP)** |
 | **Sales** | Customers, sales orders, one-click ship/issue, order totals |
 | **Manufacturing** | Multi-component BOM editor; production orders that consume components and produce the assembly — all-or-nothing with an availability pre-check |
 | **Dashboard & reports** | KPIs, low-stock list, recent transactions, stock valuation report with CSV export |
@@ -124,6 +124,9 @@ frontend/src/
 
 ## Release notes
 
+- **v0.5.4** — Editable per-PO **Ship-to address** (create/edit/detail/API) with
+  separate **SHIP TO** / **BILL TO** blocks on PO PDFs and emailed PDFs; blank
+  uses the company address from Settings.
 - **v0.5.3** — Vendor **Website** field and **Import contact info** from a website
   (homepage + Contact/About links; fills missing contact/email/phone/address;
   SSRF-hardened); installer tool version aligned.
