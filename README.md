@@ -4,7 +4,7 @@ An open-source inventory management system with purchasing, sales, multi-warehou
 
 > **Not affiliated with Almyta Systems.** This is an independent open-source project that implements similar ideas (item master, stock ledger, purchase/sales orders, bills of materials, production orders). No Almyta code, assets or documentation were used.
 
-**Current release: v0.5.5** — see [Release notes](#release-notes) and [GitHub releases](https://github.com/bryancirwin-dotcom/OpenInventory/releases).
+**Current release: v0.5.6** — see [Release notes](#release-notes) and [GitHub releases](https://github.com/bryancirwin-dotcom/OpenInventory/releases).
 
 ## What it does
 
@@ -36,7 +36,8 @@ anything), walks you through a first-run setup (admin credentials, port, bind ad
 timezone, optional Shopify, demo data), builds the containers **from source** (no
 registry images), seeds a `DEMO-` demo dataset if you want it, waits for
 `/api/health` to return HTTP 200, and prints a summary card. See
-[docs/MANUAL.md](docs/MANUAL.md) and [installer/](installer/) for details, update,
+the [comprehensive instruction manual](docs/MANUAL.md) (chapters in
+[docs/manual/](docs/manual/)) and [installer/](installer/) for details, updates,
 uninstall, and troubleshooting.
 
 ## Quickstart
@@ -82,6 +83,11 @@ SMTP_FROM_NAME=OpenInventory
 
 Without `SMTP_PASSWORD`, the "Email to vendor" button returns a clear "not configured" error; PDF download always works.
 
+## Documentation
+
+- **[Comprehensive instruction manual](docs/MANUAL.md)** — start-here checklist, glossary, and links to all task-oriented chapters in [docs/manual/](docs/manual/): installation, settings, items & vendors, stock, purchasing/RFQs/POs/change orders, sales & manufacturing, reports/exports/Shopify, backup & upgrades, troubleshooting, and the API appendix.
+- [QuickBooks CSV scope](docs/QUICKBOOKS-SCOPE.md) — current Phase 0 export layout and future plans.
+
 ## Project layout
 
 ```
@@ -112,8 +118,6 @@ frontend/src/
 ## Roadmap
 
 - User accounts & role-based permissions, audit log
-- Comprehensive task-oriented instruction manual (see
-  [docs/COMPREHENSIVE_MANUAL_NOTE.md](docs/COMPREHENSIVE_MANUAL_NOTE.md))
 - Unit-of-measure conversions (buy in case / sell in each)
 - Moving average / FIFO costing, cost layers
 - Lot & serial number tracking, expiry dates
@@ -124,6 +128,7 @@ frontend/src/
 
 ## Release notes
 
+- **v0.5.6** — Complete, task-oriented **[instruction manual](docs/MANUAL.md)** (glossary, 15-minute first run, and 11 chapters covering installation, settings, items/vendors, stock, purchasing/RFQs/POs/change orders, sales/manufacturing, reports/exports/Shopify, backup/upgrade, troubleshooting, and API appendix), verified against actual UI/API behavior; version aligned.
 - **v0.5.5** — Pinned **FastAPI 0.170.3** (dependency security/feature update); installer and docs aligned.
 - **v0.5.4** — Editable per-PO **Ship-to address** (create/edit/detail/API) with
   separate **SHIP TO** / **BILL TO** blocks on PO PDFs and emailed PDFs; blank
